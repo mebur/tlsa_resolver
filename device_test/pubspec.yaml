@@ -33,6 +33,7 @@ dependencies:
 
   tlsa_resolver:
     path: ..
+    version: 0.2.1
 
 dev_dependencies:
   flutter_test:

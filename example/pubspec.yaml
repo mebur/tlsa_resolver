@@ -38,6 +38,7 @@ dependencies:
     # The example app is bundled with the plugin so we use a path dependency on
     # the parent directory to use the current plugin's version.
     path: ../
+    version: 0.2.1
 
 dev_dependencies:
   flutter_test:
