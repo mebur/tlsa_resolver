@@ -11,6 +11,11 @@ updates:
     directories: [/, /example, /device_test]
     schedule:
       interval: weekly
+    # example/ and device_test/ use this package from the repository
+    # (path: ../). Updating it would add an exact version to that path
+    # dependency, and pub get would fail at the next release.
+    ignore:
+      - dependency-name: tlsa_resolver
     groups:
       pub:
         patterns: ['*']
