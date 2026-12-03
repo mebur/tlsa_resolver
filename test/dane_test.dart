@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
@@ -47,6 +48,23 @@ void main() {
     expect(_toHex(DaneVerifier.recordFor(cert).data), _spkiSha256);
     expect(_toHex(DaneVerifier.recordFor(cert, selector: 0).data), _certSha256);
     expect(_toHex(DaneVerifier.recordFor(cert, matchingType: 2).data), _spkiSha512);
+  });
+
+  test('matches a post-quantum (ML-DSA-65) certificate, digests from openssl', () {
+    // test/x509/mldsa65.der: a 1974-byte SubjectPublicKeyInfo, in a 5.5 KB
+    // certificate. Matching does not depend on the key algorithm.
+    final pqc = File('test/x509/mldsa65.der').readAsBytesSync();
+    const spki256 = '9fd97c8f446a8f8d5428030b51e249d99d4bc61e4ba4ac1cf9eb16da37fe9ab6';
+    const cert256 = 'e34ad7cbf82602997296ab99c355954e06a996dd592b94acb2f4c129be75f226';
+    const spki512 = '03886eed45601ea8a2e170ae5d99dff059ae6b4730b850ae8417ae6e2e0e8fc6'
+        '31e480af1f0dc0d2221ac016485c22a449bb4d19fecfaf1c4adaa413c1ccc078';
+    expect(_toHex(DaneVerifier.recordFor(pqc).data), spki256);
+    expect(_toHex(DaneVerifier.recordFor(pqc, selector: 0).data), cert256);
+    expect(_toHex(DaneVerifier.recordFor(pqc, matchingType: 2).data), spki512);
+
+    final result = _secureResult([TlsaRecord(3, 1, 1, Uint8List.fromList(_hex(spki256)))]);
+    expect(DaneVerifier.verify(result, [pqc]).outcome, DaneOutcome.verified);
+    expect(DaneVerifier.verify(result, [cert]).outcome, DaneOutcome.mismatch);
   });
 
   test('DANE-EE 3 1 1 matches the leaf', () {
