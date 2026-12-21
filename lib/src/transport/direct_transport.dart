@@ -111,6 +111,9 @@ class DirectDnsTransport implements DnsTransport {
       throw DnsTransportException('No TCP answer from ${server.address}');
     } on SocketException catch (e) {
       throw DnsTransportException(e.message);
+    } on OSError catch (e) {
+      // A reset by the server can surface as a bare OSError (seen on Linux).
+      throw DnsTransportException(e.message);
     } finally {
       finished = true;
       socket?.destroy();
