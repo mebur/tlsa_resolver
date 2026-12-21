@@ -115,9 +115,16 @@ void main() {
     });
 
     test('resetting the connection is a transport error, not an uncaught one', () async {
-      final port = await start((client) => client.destroy());
+      // A plain close sends FIN, and the query write still succeeds: on Linux
+      // the write then never fails and the test proved nothing. With a zero
+      // linger time the close sends RST, so a write that comes after it fails
+      // and reports its error on the client's done future.
+      final port = await start((client) {
+        _setZeroLinger(client);
+        client.destroy();
+      });
       final transport = DirectDnsTransport(InternetAddress.loopbackIPv4, port: port);
-      for (var i = 0; i < 20; i++) {
+      for (var i = 0; i < 50; i++) {
         await expectLater(transport.send(query), throwsA(isA<DnsTransportException>()));
       }
     });
@@ -131,4 +138,18 @@ void main() {
     expect(DnsMessage.parse(answer).answers, hasLength(1));
     expect(server.tcpQueries, 0);
   });
+}
+
+/// Sets SO_LINGER to {on, 0 s}, so closing [socket] resets the connection.
+void _setZeroLinger(Socket socket) {
+  final (level, option) = Platform.isLinux
+      ? (1, 13) // SOL_SOCKET, SO_LINGER
+      : Platform.isMacOS
+          ? (0xffff, 0x80)
+          : throw UnsupportedError('SO_LINGER constants for ${Platform.operatingSystem}');
+  // struct linger { int l_onoff; int l_linger; }
+  final linger = ByteData(8)
+    ..setInt32(0, 1, Endian.host)
+    ..setInt32(4, 0, Endian.host);
+  socket.setRawOption(RawSocketOption(level, option, linger.buffer.asUint8List()));
 }
