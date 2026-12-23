@@ -30,13 +30,18 @@ import 'package:tlsa_resolver/tlsa_resolver.dart';
 /// FUZZ_ITERATIONS sets the scale as for test/fuzz_test.dart (this test
 /// runs 5 times as many, as each is cheap) and FUZZ_SEED the seed.
 void main() {
-  final iterations = 5 * int.parse(Platform.environment['FUZZ_ITERATIONS'] ?? '400');
-  final seed = int.parse(Platform.environment['FUZZ_SEED'] ?? '${Random().nextInt(1 << 32)}');
+  final iterations =
+      5 * int.parse(Platform.environment['FUZZ_ITERATIONS'] ?? '400');
+  final seed = int.parse(
+    Platform.environment['FUZZ_SEED'] ?? '${Random().nextInt(1 << 32)}',
+  );
 
-  final manifest =
-      (jsonDecode(File('test/x509/spki_sha256.json').readAsStringSync()) as Map).cast<String, String>();
+  final manifest = (jsonDecode(
+    File('test/x509/spki_sha256.json').readAsStringSync(),
+  ) as Map).cast<String, String>();
   final fixtures = {
-    for (final name in manifest.keys) name: Uint8List.fromList(File('test/x509/$name').readAsBytesSync()),
+    for (final name in manifest.keys)
+      name: Uint8List.fromList(File('test/x509/$name').readAsBytesSync()),
   };
 
   test('extracts the key OpenSSL extracts', () {
@@ -50,13 +55,32 @@ void main() {
 
   test('the reference reader is strict where it should be', () {
     final der = fixtures['p384.der']!;
-    expect(_referenceSpki(Uint8List.fromList([...der, 0])), isNull, reason: 'trailing byte');
-    expect(_referenceSpki(Uint8List.sublistView(der, 0, der.length - 1)), isNull, reason: 'truncated');
+    expect(
+      _referenceSpki(Uint8List.fromList([...der, 0])),
+      isNull,
+      reason: 'trailing byte',
+    );
+    expect(
+      _referenceSpki(Uint8List.sublistView(der, 0, der.length - 1)),
+      isNull,
+      reason: 'truncated',
+    );
     final longForm = _encode(_toTlv(der), longForm: () => true, rnd: Random(1));
-    expect(_referenceSpki(longForm), isNull, reason: 'non-minimal lengths are not DER');
-    expect(_referenceSpki(longForm, allowLongForm: true), DaneVerifier.subjectPublicKeyInfo(longForm));
+    expect(
+      _referenceSpki(longForm),
+      isNull,
+      reason: 'non-minimal lengths are not DER',
+    );
+    expect(
+      _referenceSpki(longForm, allowLongForm: true),
+      DaneVerifier.subjectPublicKeyInfo(longForm),
+    );
     final v1 = fixtures['rsa2048-v1.der']!;
-    expect(_referenceSpki(v1), isNotNull, reason: 'version 1 has no version field');
+    expect(
+      _referenceSpki(v1),
+      isNotNull,
+      reason: 'version 1 has no version field',
+    );
   });
 
   test('$iterations changed certificates (seed $seed)', () {
@@ -71,7 +95,9 @@ void main() {
       final (:failure, :outcome) = _check(der);
       counts[outcome] = (counts[outcome] ?? 0) + 1;
       if (failure != null) {
-        failures.add('run $i $name after ${applied.join(', ')}: $failure\n  input: ${base64.encode(der)}');
+        failures.add(
+          'run $i $name after ${applied.join(', ')}: $failure\n  input: ${base64.encode(der)}',
+        );
       }
     }
     // ignore: avoid_print
@@ -79,7 +105,11 @@ void main() {
     expect(failures, isEmpty, reason: 'seed $seed\n${failures.join('\n')}');
     // The structural changes are meant to produce certificates the
     // reference reads; if almost none do, the comparison tests nothing.
-    expect(counts['certificate'] ?? 0, greaterThan(iterations ~/ 20), reason: '$counts');
+    expect(
+      counts['certificate'] ?? 0,
+      greaterThan(iterations ~/ 20),
+      reason: '$counts',
+    );
   }, timeout: const Timeout(Duration(minutes: 30)));
 }
 
@@ -97,24 +127,35 @@ void main() {
   final outcome = strict != null
       ? 'certificate'
       : lenient != null
-          ? 'certificate with long-form lengths'
-          : ours != null
-              ? 'malformed, key found'
-              : 'malformed, rejected';
+      ? 'certificate with long-form lengths'
+      : ours != null
+      ? 'malformed, key found'
+      : 'malformed, rejected';
   if (ours != null) {
     final offset = ours.offsetInBytes - der.offsetInBytes;
-    final inside = ours.buffer == der.buffer &&
+    final inside =
+        ours.buffer == der.buffer &&
         offset >= 0 &&
         offset + ours.length <= der.length &&
         _same(ours, Uint8List.sublistView(der, offset, offset + ours.length));
-    if (!inside) return (failure: 'result is not part of the input', outcome: outcome);
-    if (ours.length < 2 || ours[0] != 0x30) return (failure: 'result is not a SEQUENCE', outcome: outcome);
+    if (!inside) {
+      return (failure: 'result is not part of the input', outcome: outcome);
+    }
+    if (ours.length < 2 || ours[0] != 0x30) {
+      return (failure: 'result is not a SEQUENCE', outcome: outcome);
+    }
   }
   if (lenient != null) {
-    if (ours == null) return (failure: 'rejects a certificate the reference reads', outcome: outcome);
+    if (ours == null) {
+      return (
+        failure: 'rejects a certificate the reference reads',
+        outcome: outcome,
+      );
+    }
     if (!_same(ours, lenient)) {
       return (
-        failure: 'found ${_hex(ours.take(16))}... (${ours.length} bytes), '
+        failure:
+            'found ${_hex(ours.take(16))}... (${ours.length} bytes), '
             'reference ${_hex(lenient.take(16))}... (${lenient.length} bytes)',
         outcome: outcome,
       );
@@ -131,7 +172,8 @@ bool _same(Uint8List a, Uint8List b) {
   return true;
 }
 
-String _hex(Iterable<int> b) => b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
+String _hex(Iterable<int> b) =>
+    b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
 
 // ---------------------------------------------------------------------------
 // Reference reader: the whole input as one tree, every length checked.
@@ -188,9 +230,13 @@ _Node? _read(Uint8List d, int start, int limit, bool allowLongForm, int depth) {
 /// up to and including that field.
 Uint8List? _referenceSpki(Uint8List der, {bool allowLongForm = false}) {
   final cert = _parse(der, allowLongForm: allowLongForm);
-  if (cert == null || cert.tag != 0x30 || cert.children!.length != 3) return null;
+  if (cert == null || cert.tag != 0x30 || cert.children!.length != 3) {
+    return null;
+  }
   final [tbs, algorithm, signature] = cert.children!;
-  if (tbs.tag != 0x30 || algorithm.tag != 0x30 || signature.tag != 0x03) return null;
+  if (tbs.tag != 0x30 || algorithm.tag != 0x30 || signature.tag != 0x03) {
+    return null;
+  }
   var fields = tbs.children!;
   if (fields.isNotEmpty && fields.first.tag == 0xa0) {
     final version = fields.first.children!;
@@ -215,7 +261,11 @@ class _Tlv {
   Uint8List? value;
   List<_Tlv>? children;
 
-  _Tlv copy() => _Tlv(tag, value: value, children: children?.map((c) => c.copy()).toList());
+  _Tlv copy() => _Tlv(
+    tag,
+    value: value,
+    children: children?.map((c) => c.copy()).toList(),
+  );
 }
 
 _Tlv _toTlv(Uint8List der) {
@@ -230,23 +280,47 @@ _Tlv _toTlv(Uint8List der) {
 Uint8List _encode(_Tlv t, {bool Function()? longForm, Random? rnd}) {
   final content = t.children == null
       ? t.value!
-      : Uint8List.fromList([for (final c in t.children!) ..._encode(c, longForm: longForm, rnd: rnd)]);
+      : Uint8List.fromList([
+          for (final c in t.children!)
+            ..._encode(c, longForm: longForm, rnd: rnd),
+        ]);
   final length = content.length;
   final minimal = length == 0 ? 1 : (length.bitLength + 7) ~/ 8;
   final List<int> header;
   if (longForm != null && longForm()) {
     final n = minimal + (rnd?.nextInt(5 - minimal) ?? 0);
-    header = [0x80 | n, for (var i = n - 1; i >= 0; i--) (length >> (8 * i)) & 0xff];
+    header = [
+      0x80 | n,
+      for (var i = n - 1; i >= 0; i--) (length >> (8 * i)) & 0xff,
+    ];
   } else if (length < 0x80) {
     header = [length];
   } else {
-    header = [0x80 | minimal, for (var i = minimal - 1; i >= 0; i--) (length >> (8 * i)) & 0xff];
+    header = [
+      0x80 | minimal,
+      for (var i = minimal - 1; i >= 0; i--) (length >> (8 * i)) & 0xff,
+    ];
   }
   return Uint8List.fromList([t.tag, ...header, ...content]);
 }
 
 /// Content sizes on both sides of each length-encoding boundary.
-const _sizes = [0, 1, 2, 126, 127, 128, 129, 254, 255, 256, 257, 4000, 65535, 65536];
+const _sizes = [
+  0,
+  1,
+  2,
+  126,
+  127,
+  128,
+  129,
+  254,
+  255,
+  256,
+  257,
+  4000,
+  65535,
+  65536,
+];
 
 Uint8List _mutate(Uint8List original, Random rnd, List<String> applied) {
   var der = original;
@@ -268,7 +342,15 @@ Uint8List _mutateTree(Uint8List der, Random rnd, List<String> applied) {
         tbs.removeAt(0);
         applied.add('version dropped');
       } else {
-        tbs.insert(0, _Tlv(0xa0, children: [_Tlv(0x02, value: Uint8List.fromList([2]))]));
+        tbs.insert(
+          0,
+          _Tlv(
+            0xa0,
+            children: [
+              _Tlv(0x02, value: Uint8List.fromList([2])),
+            ],
+          ),
+        );
         applied.add('version added');
       }
     case 1:
@@ -290,14 +372,22 @@ Uint8List _mutateTree(Uint8List der, Random rnd, List<String> applied) {
       final tag = tags[rnd.nextInt(tags.length)];
       final i = rnd.nextInt(spkiIndex + 1);
       final size = _sizes[rnd.nextInt(_sizes.length)];
-      tbs.insert(i, tag & 0x20 != 0 ? _Tlv(tag, children: [_Tlv(0x04, value: _random(rnd, size))]) : _Tlv(tag, value: _random(rnd, size)));
-      applied.add('element ${tag.toRadixString(16)} of $size bytes inserted at $i');
+      tbs.insert(
+        i,
+        tag & 0x20 != 0
+            ? _Tlv(tag, children: [_Tlv(0x04, value: _random(rnd, size))])
+            : _Tlv(tag, value: _random(rnd, size)),
+      );
+      applied.add(
+        'element ${tag.toRadixString(16)} of $size bytes inserted at $i',
+      );
     case 5 || 6:
       // Resize a value inside a field before the key (a name, a serial
       // number), so that lengths up the tree change their encoding.
       final i = beforeKey();
       final leaves = <_Tlv>[];
-      void collect(_Tlv t) => t.children == null ? leaves.add(t) : t.children!.forEach(collect);
+      void collect(_Tlv t) =>
+          t.children == null ? leaves.add(t) : t.children!.forEach(collect);
       collect(tbs[i]);
       final leaf = leaves[rnd.nextInt(leaves.length)];
       final size = _sizes[rnd.nextInt(_sizes.length)];
@@ -315,7 +405,8 @@ Uint8List _mutateBytes(Uint8List der, Random rnd, List<String> applied) {
   final d = Uint8List.fromList(der);
   // Half the edits land in the first 64 bytes, where the headers the
   // extractor reads are dense.
-  int position() => rnd.nextBool() ? rnd.nextInt(min(64, d.length)) : rnd.nextInt(d.length);
+  int position() =>
+      rnd.nextBool() ? rnd.nextInt(min(64, d.length)) : rnd.nextInt(d.length);
   switch (rnd.nextInt(6)) {
     case 0:
       final flips = 1 + rnd.nextInt(4);
@@ -325,7 +416,23 @@ Uint8List _mutateBytes(Uint8List der, Random rnd, List<String> applied) {
       applied.add('$flips bit flips');
       return d;
     case 1:
-      const values = [0x00, 0x01, 0x02, 0x1f, 0x30, 0x7f, 0x80, 0x81, 0x82, 0x83, 0x84, 0x85, 0x8f, 0xa0, 0xff];
+      const values = [
+        0x00,
+        0x01,
+        0x02,
+        0x1f,
+        0x30,
+        0x7f,
+        0x80,
+        0x81,
+        0x82,
+        0x83,
+        0x84,
+        0x85,
+        0x8f,
+        0xa0,
+        0xff,
+      ];
       final p = position();
       d[p] = values[rnd.nextInt(values.length)];
       applied.add('byte $p set to ${d[p].toRadixString(16)}');
@@ -337,7 +444,11 @@ Uint8List _mutateBytes(Uint8List der, Random rnd, List<String> applied) {
     case 3:
       final p = position(), n = 1 + rnd.nextInt(4);
       applied.add('$n bytes inserted at $p');
-      return Uint8List.fromList([...d.take(p), ..._random(rnd, n), ...d.skip(p)]);
+      return Uint8List.fromList([
+        ...d.take(p),
+        ..._random(rnd, n),
+        ...d.skip(p),
+      ]);
     case 4:
       final p = position(), n = 1 + rnd.nextInt(min(4, d.length - p));
       applied.add('$n bytes deleted at $p');
@@ -349,4 +460,5 @@ Uint8List _mutateBytes(Uint8List der, Random rnd, List<String> applied) {
   }
 }
 
-Uint8List _random(Random rnd, int n) => Uint8List.fromList([for (var i = 0; i < n; i++) rnd.nextInt(256)]);
+Uint8List _random(Random rnd, int n) =>
+    Uint8List.fromList([for (var i = 0; i < n; i++) rnd.nextInt(256)]);

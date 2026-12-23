@@ -41,6 +41,8 @@ jobs:
           fi
           grep -q "^## $version\$" CHANGELOG.md || { echo "::error::No CHANGELOG entry for $version"; exit 1; }
       - run: flutter pub get
+      # pub.dev takes points off for unformatted files.
+      - run: dart format --output=none --set-exit-if-changed .
       - run: dart analyze lib test tool hook
       - run: dart test -x network
       - run: flutter pub publish --dry-run

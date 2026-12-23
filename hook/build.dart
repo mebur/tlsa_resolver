@@ -28,9 +28,7 @@ void main(List<String> args) async {
           '-fstack-protector-strong',
         ],
       ],
-      defines: {
-        if (os != OS.windows) '_FORTIFY_SOURCE': '2',
-      },
+      defines: {if (os != OS.windows) '_FORTIFY_SOURCE': '2'},
     );
     await cbuilder.run(
       input: input,

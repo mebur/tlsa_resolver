@@ -30,27 +30,43 @@ void main() {
     test('verifies every valid vector and refuses every invalid one', () {
       final wrong = [
         for (final v in vectors)
-          if (v.result != 'acceptable' && v.libraryVerifies != (v.result == 'valid')) v,
+          if (v.result != 'acceptable' &&
+              v.libraryVerifies != (v.result == 'valid'))
+            v,
       ];
       expect(wrong, isEmpty, reason: wrong.join('\n'));
     });
 
-    test('accepts the small-order and mixed-order keys Wycheproof leaves open', () {
-      // RFC 8032 neither requires nor forbids these keys. The library
-      // accepts them all; tlsa_resolver refuses the small-order ones
-      // itself (below). If this changes, check what else the update did.
-      final acceptable = [for (final v in vectors) if (v.result == 'acceptable') v];
-      expect(acceptable, hasLength(29));
-      expect({for (final v in acceptable) ...v.flags},
-          {'SmallOrderPublicKey', 'MixedOrderPublicKey'});
-      final refused = [for (final v in acceptable) if (!v.libraryVerifies) v];
-      expect(refused, isEmpty, reason: refused.join('\n'));
-    });
+    test(
+      'accepts the small-order and mixed-order keys Wycheproof leaves open',
+      () {
+        // RFC 8032 neither requires nor forbids these keys. The library
+        // accepts them all; tlsa_resolver refuses the small-order ones
+        // itself (below). If this changes, check what else the update did.
+        final acceptable = [
+          for (final v in vectors)
+            if (v.result == 'acceptable') v,
+        ];
+        expect(acceptable, hasLength(29));
+        expect(
+          {for (final v in acceptable) ...v.flags},
+          {'SmallOrderPublicKey', 'MixedOrderPublicKey'},
+        );
+        final refused = [
+          for (final v in acceptable)
+            if (!v.libraryVerifies) v,
+        ];
+        expect(refused, isEmpty, reason: refused.join('\n'));
+      },
+    );
   });
 
   group('verifySignature', () {
     test('refuses every small-order key, in every encoding', () {
-      final smallOrder = [for (final v in vectors) if (v.flags.contains('SmallOrderPublicKey')) v];
+      final smallOrder = [
+        for (final v in vectors)
+          if (v.flags.contains('SmallOrderPublicKey')) v,
+      ];
       expect(smallOrder, hasLength(8));
       for (final v in smallOrder) {
         expect(v.weVerify, isFalse, reason: '$v');
@@ -60,23 +76,40 @@ void main() {
     test('the identity key cannot forge a signature over any message', () {
       // R = identity, S = 0: the library accepts this for any message.
       final identity = _hex('01${'00' * 31}');
-      final signature = Uint8List.fromList([...identity, ...List.filled(32, 0)]);
+      final signature = Uint8List.fromList([
+        ...identity,
+        ...List.filled(32, 0),
+      ]);
       for (final message in ['', 'a', 'any message at all']) {
         final data = Uint8List.fromList(utf8.encode(message));
-        expect(ed25519.verify(ed25519.PublicKey(identity), data, signature), isTrue);
-        expect(verifySignature(DnssecAlgorithm.ed25519, identity, data, signature), isFalse);
+        expect(
+          ed25519.verify(ed25519.PublicKey(identity), data, signature),
+          isTrue,
+        );
+        expect(
+          verifySignature(DnssecAlgorithm.ed25519, identity, data, signature),
+          isFalse,
+        );
         // With the sign bit set, and in the non-canonical encoding of 1.
         final signed = Uint8List.fromList(identity)..[31] |= 0x80;
-        expect(verifySignature(DnssecAlgorithm.ed25519, signed, data, signature), isFalse);
+        expect(
+          verifySignature(DnssecAlgorithm.ed25519, signed, data, signature),
+          isFalse,
+        );
         final pPlus1 = _hex('ee${'ff' * 30}7f');
-        expect(verifySignature(DnssecAlgorithm.ed25519, pPlus1, data, signature), isFalse);
+        expect(
+          verifySignature(DnssecAlgorithm.ed25519, pPlus1, data, signature),
+          isFalse,
+        );
       }
     });
 
     test('still accepts mixed-order keys, as libsodium does', () {
       final mixed = [
         for (final v in vectors)
-          if (v.flags.contains('MixedOrderPublicKey') && v.result == 'acceptable') v,
+          if (v.flags.contains('MixedOrderPublicKey') &&
+              v.result == 'acceptable')
+            v,
       ];
       expect(mixed, hasLength(21));
       for (final v in mixed) {
@@ -87,7 +120,9 @@ void main() {
     test('agrees with the library on every other vector', () {
       final other = [
         for (final v in vectors)
-          if (!v.flags.contains('SmallOrderPublicKey') && v.weVerify != v.libraryVerifies) v,
+          if (!v.flags.contains('SmallOrderPublicKey') &&
+              v.weVerify != v.libraryVerifies)
+            v,
       ];
       expect(other, isEmpty, reason: other.join('\n'));
     });
@@ -111,9 +146,9 @@ void main() {
       'non-canonical small A, not reduced for the hash',
     ];
     final cases = [
-      for (final c in (jsonDecode(File('test/ed25519_speccheck/cases.json').readAsStringSync())
-              as List)
-          .cast<Map<String, dynamic>>())
+      for (final c in (jsonDecode(
+        File('test/ed25519_speccheck/cases.json').readAsStringSync(),
+      ) as List).cast<Map<String, dynamic>>())
         (
           key: _hex(c['pub_key'] as String),
           message: _hex(c['message'] as String),
@@ -121,31 +156,39 @@ void main() {
         ),
     ];
 
-    String outcomes(bool Function(Uint8List key, Uint8List message, Uint8List signature) verify) =>
-        [
-          for (final c in cases)
-            () {
-              try {
-                return verify(c.key, c.message, c.signature) ? 'V' : 'X';
-              } catch (_) {
-                return 'X';
-              }
-            }(),
-        ].join();
+    String outcomes(
+      bool Function(Uint8List key, Uint8List message, Uint8List signature)
+      verify,
+    ) => [
+      for (final c in cases)
+        () {
+          try {
+            return verify(c.key, c.message, c.signature) ? 'V' : 'X';
+          } catch (_) {
+            return 'X';
+          }
+        }(),
+    ].join();
 
     String explain(String got, String want) => [
-          for (var i = 0; i < cases.length; i++)
-            if (got[i] != want[i]) 'case $i (${what[i]}): got ${got[i]}, expected ${want[i]}',
-        ].join('\n');
+      for (var i = 0; i < cases.length; i++)
+        if (got[i] != want[i])
+          'case $i (${what[i]}): got ${got[i]}, expected ${want[i]}',
+    ].join('\n');
 
-    test('the cases are all there', () => expect(cases, hasLength(what.length)));
+    test(
+      'the cases are all there',
+      () => expect(cases, hasLength(what.length)),
+    );
 
     test('ed25519_edwards behaves like Go, BoringSSL and OpenSSL 3', () {
       // Cofactorless, refuses S >= L and non-canonical R, accepts small
       // and mixed-order points. The row those libraries share in the
       // speccheck results table.
       const want = 'VVVVXXXXXXXV';
-      final got = outcomes((k, m, s) => ed25519.verify(ed25519.PublicKey(k), m, s));
+      final got = outcomes(
+        (k, m, s) => ed25519.verify(ed25519.PublicKey(k), m, s),
+      );
       expect(got, want, reason: explain(got, want));
     });
 
@@ -153,7 +196,9 @@ void main() {
       // The same, but small-order A or R is refused too, which also covers
       // case 11's non-canonical encoding of a small A.
       const want = 'XXXVXXXXXXXX';
-      final got = outcomes((k, m, s) => verifySignature(DnssecAlgorithm.ed25519, k, m, s));
+      final got = outcomes(
+        (k, m, s) => verifySignature(DnssecAlgorithm.ed25519, k, m, s),
+      );
       expect(got, want, reason: explain(got, want));
     });
   });
@@ -161,12 +206,12 @@ void main() {
 
 class _Vector {
   _Vector(this.publicKey, Map<String, dynamic> t)
-      : id = t['tcId'] as int,
-        result = t['result'] as String,
-        comment = t['comment'] as String,
-        flags = (t['flags'] as List).cast<String>(),
-        message = _hex(t['msg'] as String),
-        signature = _hex(t['sig'] as String);
+    : id = t['tcId'] as int,
+      result = t['result'] as String,
+      comment = t['comment'] as String,
+      flags = (t['flags'] as List).cast<String>(),
+      message = _hex(t['msg'] as String),
+      signature = _hex(t['sig'] as String);
 
   final Uint8List publicKey;
   final int id;
@@ -184,17 +229,22 @@ class _Vector {
     }
   }
 
-  bool get weVerify => verifySignature(DnssecAlgorithm.ed25519, publicKey, message, signature);
+  bool get weVerify =>
+      verifySignature(DnssecAlgorithm.ed25519, publicKey, message, signature);
 
   @override
   String toString() => 'tcId $id ($result, $comment, $flags)';
 }
 
 List<Map<String, dynamic>> _groups() {
-  final json = jsonDecode(File('test/wycheproof/ed25519_test.json').readAsStringSync());
-  return ((json as Map<String, dynamic>)['testGroups'] as List).cast<Map<String, dynamic>>();
+  final json = jsonDecode(
+    File('test/wycheproof/ed25519_test.json').readAsStringSync(),
+  );
+  return ((json as Map<String, dynamic>)['testGroups'] as List)
+      .cast<Map<String, dynamic>>();
 }
 
 Uint8List _hex(String s) => Uint8List.fromList([
-      for (var i = 0; i < s.length; i += 2) int.parse(s.substring(i, i + 2), radix: 16),
-    ]);
+  for (var i = 0; i < s.length; i += 2)
+    int.parse(s.substring(i, i + 2), radix: 16),
+]);

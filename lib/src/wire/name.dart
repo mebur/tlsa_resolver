@@ -29,12 +29,13 @@ class DnsName implements Comparable<DnsName> {
     final bytes = utf8.encode(text);
     for (var i = 0; i < bytes.length; i++) {
       final c = bytes[i];
-      if (c == 0x5c /* \ */) {
+      if (c == 0x5c /* \ */ ) {
         if (i + 3 < bytes.length &&
             _isDigit(bytes[i + 1]) &&
             _isDigit(bytes[i + 2]) &&
             _isDigit(bytes[i + 3])) {
-          final v = (bytes[i + 1] - 48) * 100 +
+          final v =
+              (bytes[i + 1] - 48) * 100 +
               (bytes[i + 2] - 48) * 10 +
               (bytes[i + 3] - 48);
           if (v > 255) throw FormatException('Bad escape in $text');
@@ -45,7 +46,7 @@ class DnsName implements Comparable<DnsName> {
         } else {
           throw FormatException('Trailing backslash in $text');
         }
-      } else if (c == 0x2e /* . */) {
+      } else if (c == 0x2e /* . */ ) {
         if (current.isEmpty) throw FormatException('Empty label in $text');
         labels.add(Uint8List.fromList(current));
         current = [];
@@ -98,8 +99,10 @@ class DnsName implements Comparable<DnsName> {
     var n = 0;
     while (n < labelCount &&
         n < other.labelCount &&
-        _labelEquals(labels[labelCount - 1 - n],
-            other.labels[other.labelCount - 1 - n])) {
+        _labelEquals(
+          labels[labelCount - 1 - n],
+          other.labels[other.labelCount - 1 - n],
+        )) {
       n++;
     }
     return n;
@@ -126,7 +129,10 @@ class DnsName implements Comparable<DnsName> {
     // Compare labels right to left, each as lowercased byte strings.
     final n = labelCount < other.labelCount ? labelCount : other.labelCount;
     for (var i = 1; i <= n; i++) {
-      final c = _compareLabels(labels[labelCount - i], other.labels[other.labelCount - i]);
+      final c = _compareLabels(
+        labels[labelCount - i],
+        other.labels[other.labelCount - i],
+      );
       if (c != 0) return c;
     }
     return labelCount - other.labelCount;

@@ -11,11 +11,14 @@ class DeviceTestApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'TLSA device test',
-        theme: ThemeData(colorSchemeSeed: Colors.teal),
-        darkTheme: ThemeData(colorSchemeSeed: Colors.teal, brightness: Brightness.dark),
-        home: const SuitePage(),
-      );
+    title: 'TLSA device test',
+    theme: ThemeData(colorSchemeSeed: Colors.teal),
+    darkTheme: ThemeData(
+      colorSchemeSeed: Colors.teal,
+      brightness: Brightness.dark,
+    ),
+    home: const SuitePage(),
+  );
 }
 
 class SuitePage extends StatefulWidget {
@@ -63,7 +66,8 @@ class _SuitePageState extends State<SuitePage> {
     ]);
     await Clipboard.setData(ClipboardData(text: report));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Report copied')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Report copied')));
   }
 
   @override
@@ -77,8 +81,11 @@ class _SuitePageState extends State<SuitePage> {
           IconButton(
             tooltip: 'Custom lookup',
             icon: const Icon(Icons.search),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => CustomLookupPage(transport: _transport))),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => CustomLookupPage(transport: _transport),
+              ),
+            ),
           ),
           IconButton(
             tooltip: 'Copy report',
@@ -96,24 +103,36 @@ class _SuitePageState extends State<SuitePage> {
           ),
           Padding(
             padding: const EdgeInsets.all(16),
-            child: Row(children: [
-              Expanded(
-                child: DropdownButtonFormField<TransportOption>(
-                  initialValue: _transport,
-                  decoration: const InputDecoration(labelText: 'Transport', border: OutlineInputBorder()),
-                  items: [
-                    for (final o in transportOptions) DropdownMenuItem(value: o, child: Text(o.label)),
-                  ],
-                  onChanged: _busy ? null : (o) => setState(() => _transport = o!),
+            child: Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<TransportOption>(
+                    initialValue: _transport,
+                    decoration: const InputDecoration(
+                      labelText: 'Transport',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      for (final o in transportOptions)
+                        DropdownMenuItem(value: o, child: Text(o.label)),
+                    ],
+                    onChanged: _busy
+                        ? null
+                        : (o) => setState(() => _transport = o!),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              FilledButton.icon(
-                onPressed: _busy ? null : _runAll,
-                icon: const Icon(Icons.play_arrow),
-                label: Text(_busy ? '${_results.length}/${testCases.length}' : 'Run all'),
-              ),
-            ]),
+                const SizedBox(width: 12),
+                FilledButton.icon(
+                  onPressed: _busy ? null : _runAll,
+                  icon: const Icon(Icons.play_arrow),
+                  label: Text(
+                    _busy
+                        ? '${_results.length}/${testCases.length}'
+                        : 'Run all',
+                  ),
+                ),
+              ],
+            ),
           ),
           if (_results.isNotEmpty)
             Padding(
@@ -121,11 +140,14 @@ class _SuitePageState extends State<SuitePage> {
               child: Text(
                 'Passed $passed of ${_results.length}',
                 style: theme.textTheme.titleMedium?.copyWith(
-                  color: passed == _results.length ? Colors.green : theme.colorScheme.error,
+                  color: passed == _results.length
+                      ? Colors.green
+                      : theme.colorScheme.error,
                 ),
               ),
             ),
-          for (final c in testCases) _CaseTile(testCase: c, result: _results[c], running: _running == c),
+          for (final c in testCases)
+            _CaseTile(testCase: c, result: _results[c], running: _running == c),
         ],
       ),
     );
@@ -133,7 +155,11 @@ class _SuitePageState extends State<SuitePage> {
 }
 
 class _CaseTile extends StatelessWidget {
-  const _CaseTile({required this.testCase, required this.result, required this.running});
+  const _CaseTile({
+    required this.testCase,
+    required this.result,
+    required this.running,
+  });
 
   final TestCase testCase;
   final CaseResult? result;
@@ -144,12 +170,15 @@ class _CaseTile extends StatelessWidget {
     final r = result;
     final theme = Theme.of(context);
     final Widget leading = running
-        ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
+        ? const SizedBox.square(
+            dimension: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
         : r == null
-            ? Icon(Icons.radio_button_unchecked, color: theme.disabledColor)
-            : r.passed
-                ? const Icon(Icons.check_circle, color: Colors.green)
-                : Icon(Icons.cancel, color: theme.colorScheme.error);
+        ? Icon(Icons.radio_button_unchecked, color: theme.disabledColor)
+        : r.passed
+        ? const Icon(Icons.check_circle, color: Colors.green)
+        : Icon(Icons.cancel, color: theme.colorScheme.error);
     final expected = [
       testCase.status.name,
       if (testCase.dane != null) 'DANE ${testCase.dane!.name}',
@@ -157,24 +186,31 @@ class _CaseTile extends StatelessWidget {
     return ExpansionTile(
       leading: SizedBox(width: 24, child: Center(child: leading)),
       title: Text(testCase.title),
-      subtitle: Text(r == null
-          ? 'expect $expected'
-          : '${r.result?.status.name ?? 'error'} · ${r.elapsed.inMilliseconds} ms'),
+      subtitle: Text(
+        r == null
+            ? 'expect $expected'
+            : '${r.result?.status.name ?? 'error'} · ${r.elapsed.inMilliseconds} ms',
+      ),
       expandedCrossAxisAlignment: CrossAxisAlignment.start,
       childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       children: [
         Text(testCase.note, style: theme.textTheme.bodySmall),
         const SizedBox(height: 4),
-        SelectableText(describe(testCase), style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+        SelectableText(
+          describe(testCase),
+          style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+        ),
         Text('expect $expected', style: theme.textTheme.bodySmall),
         if (r != null)
           for (final line in detailLines(r))
-            SelectableText(line,
-                style: TextStyle(
-                  fontFamily: 'monospace',
-                  fontSize: 12,
-                  color: line.startsWith('!') ? theme.colorScheme.error : null,
-                )),
+            SelectableText(
+              line,
+              style: TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 12,
+                color: line.startsWith('!') ? theme.colorScheme.error : null,
+              ),
+            ),
       ],
     );
   }
@@ -190,7 +226,9 @@ class CustomLookupPage extends StatefulWidget {
 }
 
 class _CustomLookupPageState extends State<CustomLookupPage> {
-  late final _resolver = TlsaResolver.inBackground(transport: widget.transport.create());
+  late final _resolver = TlsaResolver.inBackground(
+    transport: widget.transport.create(),
+  );
   final _host = TextEditingController(text: 'www.freebsd.org');
   final _port = TextEditingController(text: '443');
   CaseResult? _result;
@@ -210,8 +248,13 @@ class _CustomLookupPageState extends State<CustomLookupPage> {
     setState(() => _busy = true);
     // runCase compares against an expected status; "secure" is only a
     // placeholder here and that comparison is hidden below.
-    final c = TestCase('Custom', _host.text.trim(), port,
-        status: SecurityStatus.secure, note: 'Ad-hoc lookup');
+    final c = TestCase(
+      'Custom',
+      _host.text.trim(),
+      port,
+      status: SecurityStatus.secure,
+      note: 'Ad-hoc lookup',
+    );
     final result = await runCase(_resolver, c);
     if (!mounted) return;
     setState(() {
@@ -228,35 +271,45 @@ class _CustomLookupPageState extends State<CustomLookupPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Row(children: [
-            Expanded(
-              child: TextField(
-                controller: _host,
-                autocorrect: false,
-                keyboardType: TextInputType.url,
-                decoration: const InputDecoration(labelText: 'Host'),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _host,
+                  autocorrect: false,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(labelText: 'Host'),
+                ),
               ),
-            ),
-            const SizedBox(width: 12),
-            SizedBox(
-              width: 72,
-              child: TextField(
-                controller: _port,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Port'),
+              const SizedBox(width: 12),
+              SizedBox(
+                width: 72,
+                child: TextField(
+                  controller: _port,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Port'),
+                ),
               ),
-            ),
-          ]),
+            ],
+          ),
           const SizedBox(height: 16),
-          FilledButton(onPressed: _busy ? null : _lookup, child: Text(_busy ? 'Looking up…' : 'Look up')),
+          FilledButton(
+            onPressed: _busy ? null : _lookup,
+            child: Text(_busy ? 'Looking up…' : 'Look up'),
+          ),
           const SizedBox(height: 16),
           if (r != null) ...[
-            Text('${r.result?.status.name ?? 'error'} · ${r.elapsed.inMilliseconds} ms',
-                style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              '${r.result?.status.name ?? 'error'} · ${r.elapsed.inMilliseconds} ms',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             const SizedBox(height: 8),
             for (final line in detailLines(r))
               if (!line.startsWith('! status'))
-                SelectableText(line, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+                SelectableText(
+                  line,
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                ),
           ],
         ],
       ),

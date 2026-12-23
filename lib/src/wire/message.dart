@@ -34,20 +34,20 @@ abstract final class RRType {
   static const tlsa = 52;
 
   static String name(int type) => switch (type) {
-        a => 'A',
-        ns => 'NS',
-        cname => 'CNAME',
-        soa => 'SOA',
-        aaaa => 'AAAA',
-        dname => 'DNAME',
-        ds => 'DS',
-        rrsig => 'RRSIG',
-        nsec => 'NSEC',
-        dnskey => 'DNSKEY',
-        nsec3 => 'NSEC3',
-        tlsa => 'TLSA',
-        _ => 'TYPE$type',
-      };
+    a => 'A',
+    ns => 'NS',
+    cname => 'CNAME',
+    soa => 'SOA',
+    aaaa => 'AAAA',
+    dname => 'DNAME',
+    ds => 'DS',
+    rrsig => 'RRSIG',
+    nsec => 'NSEC',
+    dnskey => 'DNSKEY',
+    nsec3 => 'NSEC3',
+    tlsa => 'TLSA',
+    _ => 'TYPE$type',
+  };
 }
 
 abstract final class DnsClass {
@@ -96,7 +96,8 @@ class ResourceRecord {
   }
 
   @override
-  String toString() => '$name $ttl ${RRType.name(type)} (${rdata.length} bytes)';
+  String toString() =>
+      '$name $ttl ${RRType.name(type)} (${rdata.length} bytes)';
 }
 
 class Question {
@@ -140,7 +141,12 @@ class DnsMessage {
   /// [udpSize] defaults to 1232 bytes (RFC 9715, DNS Flag Day 2020): larger
   /// UDP answers get fragmented and fragments are often dropped, so the
   /// resolver truncates them instead and the transport retries over TCP.
-  static Uint8List buildQuery(DnsName name, int type, {int? id, int udpSize = defaultUdpSize}) {
+  static Uint8List buildQuery(
+    DnsName name,
+    int type, {
+    int? id,
+    int udpSize = defaultUdpSize,
+  }) {
     final out = BytesBuilder(copy: false);
     final header = ByteData(12)
       ..setUint16(0, id ?? Random.secure().nextInt(0x10000))
@@ -149,20 +155,24 @@ class DnsMessage {
       ..setUint16(10, 1); // ARCOUNT (OPT)
     out.add(header.buffer.asUint8List());
     out.add(name.toWire());
-    out.add((ByteData(4)
-          ..setUint16(0, type)
-          ..setUint16(2, DnsClass.internet))
-        .buffer
-        .asUint8List());
+    out.add(
+      (ByteData(4)
+            ..setUint16(0, type)
+            ..setUint16(2, DnsClass.internet))
+          .buffer
+          .asUint8List(),
+    );
     // OPT: root owner, type 41, class = UDP size, TTL = ext-rcode/version/DO.
     out.addByte(0);
-    out.add((ByteData(10)
-          ..setUint16(0, RRType.opt)
-          ..setUint16(2, udpSize)
-          ..setUint32(4, 0x00008000)
-          ..setUint16(8, 0))
-        .buffer
-        .asUint8List());
+    out.add(
+      (ByteData(10)
+            ..setUint16(0, RRType.opt)
+            ..setUint16(2, udpSize)
+            ..setUint32(4, 0x00008000)
+            ..setUint16(8, 0))
+          .buffer
+          .asUint8List(),
+    );
     return out.toBytes();
   }
 
@@ -203,34 +213,50 @@ class DnsMessage {
 /// must be lowercased in canonical form. Positive entries are fixed-size
 /// byte runs, 0 is a domain name. Trailing bytes are copied unchanged.
 List<int>? _nameLayout(int type) => switch (type) {
-      RRType.ns ||
-      RRType.md ||
-      RRType.mf ||
-      RRType.cname ||
-      RRType.mb ||
-      RRType.mg ||
-      RRType.mr ||
-      RRType.ptr ||
-      RRType.dname =>
-        const [0],
-      RRType.mx || RRType.afsdb || RRType.rt || RRType.kx => const [2, 0],
-      RRType.soa || RRType.rp || RRType.minfo => const [0, 0],
-      RRType.srv => const [6, 0],
-      RRType.rrsig => const [18, 0],
-      _ => null,
-    };
+  RRType.ns ||
+  RRType.md ||
+  RRType.mf ||
+  RRType.cname ||
+  RRType.mb ||
+  RRType.mg ||
+  RRType.mr ||
+  RRType.ptr ||
+  RRType.dname => const [0],
+  RRType.mx || RRType.afsdb || RRType.rt || RRType.kx => const [2, 0],
+  RRType.soa || RRType.rp || RRType.minfo => const [0, 0],
+  RRType.srv => const [6, 0],
+  RRType.rrsig => const [18, 0],
+  _ => null,
+};
 
 const _lowercaseTypes = {
-  RRType.ns, RRType.md, RRType.mf, RRType.cname, RRType.soa, RRType.mb,
-  RRType.mg, RRType.mr, RRType.ptr, RRType.minfo, RRType.mx, RRType.rp,
-  RRType.afsdb, RRType.rt, RRType.kx, RRType.srv, RRType.dname, RRType.rrsig,
+  RRType.ns,
+  RRType.md,
+  RRType.mf,
+  RRType.cname,
+  RRType.soa,
+  RRType.mb,
+  RRType.mg,
+  RRType.mr,
+  RRType.ptr,
+  RRType.minfo,
+  RRType.mx,
+  RRType.rp,
+  RRType.afsdb,
+  RRType.rt,
+  RRType.kx,
+  RRType.srv,
+  RRType.dname,
+  RRType.rrsig,
 };
 
 /// Reads an uncompressed name from self-contained RDATA.
 (DnsName, int) _readUncompressedName(Uint8List data, int pos) {
   final labels = <Uint8List>[];
   while (true) {
-    if (pos >= data.length) throw const FormatException('Name past end of RDATA');
+    if (pos >= data.length) {
+      throw const FormatException('Name past end of RDATA');
+    }
     final len = data[pos++];
     if (len == 0) break;
     if (len > 63) throw const FormatException('Compressed name in RDATA');
@@ -253,7 +279,9 @@ class _Reader {
   int pos = 0;
 
   void _need(int n) {
-    if (pos + n > bytes.length) throw const FormatException('Message truncated');
+    if (pos + n > bytes.length) {
+      throw const FormatException('Message truncated');
+    }
   }
 
   int u8() {
@@ -305,7 +333,9 @@ class _Reader {
         end ??= p + 1;
         break;
       } else {
-        if (p + 1 + len > bytes.length) throw const FormatException('Label past end');
+        if (p + 1 + len > bytes.length) {
+          throw const FormatException('Label past end');
+        }
         labels.add(Uint8List.fromList(bytes.sublist(p + 1, p + 1 + len)));
         p += 1 + len;
       }

@@ -51,62 +51,158 @@ class TestCase {
 
 const testCases = [
   // Secure answers
-  TestCase('DANE for SMTP', 'mail.ietf.org', 25,
-      status: SecurityStatus.secure, records: true, usable: true,
-      note: 'Signed TLSA in ietf.org'),
-  TestCase('NSEC3-signed TLD', 'www.nic.cz', 443,
-      status: SecurityStatus.secure, records: true, usable: true,
-      note: '.cz chain'),
-  TestCase('TLSA behind a CNAME', 'www.nlnetlabs.nl', 443,
-      status: SecurityStatus.secure, records: true, viaCname: true,
-      note: 'Alias to _443._tcp.nlnetlabs.nl'),
-  TestCase('Unusable parameters', 'badparam.dane.huque.com', 443,
-      status: SecurityStatus.secure, records: true, usable: false,
-      note: 'Record "7 5 23 …" must be ignored'),
+  TestCase(
+    'DANE for SMTP',
+    'mail.ietf.org',
+    25,
+    status: SecurityStatus.secure,
+    records: true,
+    usable: true,
+    note: 'Signed TLSA in ietf.org',
+  ),
+  TestCase(
+    'NSEC3-signed TLD',
+    'www.nic.cz',
+    443,
+    status: SecurityStatus.secure,
+    records: true,
+    usable: true,
+    note: '.cz chain',
+  ),
+  TestCase(
+    'TLSA behind a CNAME',
+    'www.nlnetlabs.nl',
+    443,
+    status: SecurityStatus.secure,
+    records: true,
+    viaCname: true,
+    note: 'Alias to _443._tcp.nlnetlabs.nl',
+  ),
+  TestCase(
+    'Unusable parameters',
+    'badparam.dane.huque.com',
+    443,
+    status: SecurityStatus.secure,
+    records: true,
+    usable: false,
+    note: 'Record "7 5 23 …" must be ignored',
+  ),
 
   // Secure denials
-  TestCase('No TLSA in signed zone', 'example.com', 443,
-      status: SecurityStatus.secure, records: false, nxDomain: false,
-      note: 'NODATA proof'),
-  TestCase('Name does not exist', 'no-such-host-x7q.nic.cz', 443,
-      status: SecurityStatus.secure, records: false, nxDomain: true,
-      note: 'NXDOMAIN proof with NSEC3'),
-  TestCase('Compact denial', 'no-such-host-x7q.ietf.org', 443,
-      status: SecurityStatus.secure, records: false, nxDomain: false,
-      note: 'Cloudflare answers missing names with a signed NODATA'),
+  TestCase(
+    'No TLSA in signed zone',
+    'example.com',
+    443,
+    status: SecurityStatus.secure,
+    records: false,
+    nxDomain: false,
+    note: 'NODATA proof',
+  ),
+  TestCase(
+    'Name does not exist',
+    'no-such-host-x7q.nic.cz',
+    443,
+    status: SecurityStatus.secure,
+    records: false,
+    nxDomain: true,
+    note: 'NXDOMAIN proof with NSEC3',
+  ),
+  TestCase(
+    'Compact denial',
+    'no-such-host-x7q.ietf.org',
+    443,
+    status: SecurityStatus.secure,
+    records: false,
+    nxDomain: false,
+    note: 'Cloudflare answers missing names with a signed NODATA',
+  ),
 
   // Insecure
-  TestCase('Unsigned zone', 'google.com', 443,
-      status: SecurityStatus.insecure,
-      note: 'Proven unsigned delegation from .com'),
-  TestCase('NSEC3 opt-out', 'no-such-host-x7q.com', 443,
-      status: SecurityStatus.insecure,
-      note: '.com denial covered by an opt-out span'),
+  TestCase(
+    'Unsigned zone',
+    'google.com',
+    443,
+    status: SecurityStatus.insecure,
+    note: 'Proven unsigned delegation from .com',
+  ),
+  TestCase(
+    'NSEC3 opt-out',
+    'no-such-host-x7q.com',
+    443,
+    status: SecurityStatus.insecure,
+    note: '.com denial covered by an opt-out span',
+  ),
 
   // Bogus
-  TestCase('Broken zone keys', 'dnssec-failed.org', 443,
-      status: SecurityStatus.bogus, note: 'DS matches no DNSKEY'),
-  TestCase('Broken zone keys (.cz)', 'rhybar.cz', 443,
-      status: SecurityStatus.bogus, note: 'DS matches no DNSKEY'),
-  TestCase('Bad signature', 'sigfail.verteiltesysteme.net', 0, type: RRType.a,
-      status: SecurityStatus.bogus, note: 'A record behind a CNAME with a corrupted RRSIG'),
-  TestCase('Good signature (control)', 'sigok.verteiltesysteme.net', 0, type: RRType.a,
-      status: SecurityStatus.secure, records: true, note: 'Same setup, valid RRSIG'),
+  TestCase(
+    'Broken zone keys',
+    'dnssec-failed.org',
+    443,
+    status: SecurityStatus.bogus,
+    note: 'DS matches no DNSKEY',
+  ),
+  TestCase(
+    'Broken zone keys (.cz)',
+    'rhybar.cz',
+    443,
+    status: SecurityStatus.bogus,
+    note: 'DS matches no DNSKEY',
+  ),
+  TestCase(
+    'Bad signature',
+    'sigfail.verteiltesysteme.net',
+    0,
+    type: RRType.a,
+    status: SecurityStatus.bogus,
+    note: 'A record behind a CNAME with a corrupted RRSIG',
+  ),
+  TestCase(
+    'Good signature (control)',
+    'sigok.verteiltesysteme.net',
+    0,
+    type: RRType.a,
+    status: SecurityStatus.secure,
+    records: true,
+    note: 'Same setup, valid RRSIG',
+  ),
 
   // TLS handshake + DANE matching
-  TestCase('Handshake: FreeBSD', 'www.freebsd.org', 443,
-      status: SecurityStatus.secure, dane: DaneOutcome.verified,
-      note: 'Server key matches its 3 1 1 record'),
-  TestCase('Handshake: Debian', 'www.debian.org', 443,
-      status: SecurityStatus.secure, dane: DaneOutcome.verified,
-      note: 'Server key matches its 3 1 1 record'),
-  TestCase('Handshake: wrong server', 'www.freebsd.org', 443, connectHost: 'www.debian.org',
-      status: SecurityStatus.secure, dane: DaneOutcome.mismatch,
-      note: "Debian's certificate against FreeBSD's TLSA must not match"),
+  TestCase(
+    'Handshake: FreeBSD',
+    'www.freebsd.org',
+    443,
+    status: SecurityStatus.secure,
+    dane: DaneOutcome.verified,
+    note: 'Server key matches its 3 1 1 record',
+  ),
+  TestCase(
+    'Handshake: Debian',
+    'www.debian.org',
+    443,
+    status: SecurityStatus.secure,
+    dane: DaneOutcome.verified,
+    note: 'Server key matches its 3 1 1 record',
+  ),
+  TestCase(
+    'Handshake: wrong server',
+    'www.freebsd.org',
+    443,
+    connectHost: 'www.debian.org',
+    status: SecurityStatus.secure,
+    dane: DaneOutcome.mismatch,
+    note: "Debian's certificate against FreeBSD's TLSA must not match",
+  ),
 ];
 
 class CaseResult {
-  CaseResult(this.testCase, this.elapsed, {this.result, this.verdict, this.error, required this.failures});
+  CaseResult(
+    this.testCase,
+    this.elapsed, {
+    this.result,
+    this.verdict,
+    this.error,
+    required this.failures,
+  });
 
   final TestCase testCase;
   final Duration elapsed;
@@ -127,8 +223,14 @@ class TransportOption {
 
 final transportOptions = [
   TransportOption('System resolver', () => const NativeDnsTransport()),
-  TransportOption('Quad9 (9.9.9.9)', () => DirectDnsTransport(InternetAddress('9.9.9.9'))),
-  TransportOption('Cloudflare (1.1.1.1)', () => DirectDnsTransport(InternetAddress('1.1.1.1'))),
+  TransportOption(
+    'Quad9 (9.9.9.9)',
+    () => DirectDnsTransport(InternetAddress('9.9.9.9')),
+  ),
+  TransportOption(
+    'Cloudflare (1.1.1.1)',
+    () => DirectDnsTransport(InternetAddress('1.1.1.1')),
+  ),
   TransportOption('Cloudflare over HTTPS', DohTransport.cloudflare),
   TransportOption('Google over HTTPS', DohTransport.google),
 ];
@@ -141,7 +243,9 @@ Future<CaseResult> runCase(TlsaResolver resolver, TestCase c) async {
   try {
     result = c.type == RRType.tlsa
         ? await resolver.lookup(c.host, port: c.port)
-        : TlsaResult(await resolver.validator.resolve(DnsName.parse(c.host), c.type));
+        : TlsaResult(
+            await resolver.validator.resolve(DnsName.parse(c.host), c.type),
+          );
     if (result.status != c.status) {
       failures.add('status ${result.status.name}, expected ${c.status.name}');
     }
@@ -162,10 +266,22 @@ Future<CaseResult> runCase(TlsaResolver resolver, TestCase c) async {
         failures.add('DANE ${verdict.outcome.name}, expected ${c.dane!.name}');
       }
     }
-    return CaseResult(c, sw.elapsed, result: result, verdict: verdict, failures: failures);
+    return CaseResult(
+      c,
+      sw.elapsed,
+      result: result,
+      verdict: verdict,
+      failures: failures,
+    );
   } catch (e) {
-    return CaseResult(c, sw.elapsed, result: result, verdict: verdict, error: e,
-        failures: [...failures, 'error: $e']);
+    return CaseResult(
+      c,
+      sw.elapsed,
+      result: result,
+      verdict: verdict,
+      error: e,
+      failures: [...failures, 'error: $e'],
+    );
   }
 }
 
@@ -174,11 +290,15 @@ Future<CaseResult> runCase(TlsaResolver resolver, TestCase c) async {
 /// can be judged on its own.
 Future<DaneVerdict> _handshake(String host, int port, TlsaResult result) async {
   var pkixValid = true;
-  final socket = await SecureSocket.connect(host, port,
-      timeout: const Duration(seconds: 10), onBadCertificate: (_) {
-    pkixValid = false;
-    return true;
-  });
+  final socket = await SecureSocket.connect(
+    host,
+    port,
+    timeout: const Duration(seconds: 10),
+    onBadCertificate: (_) {
+      pkixValid = false;
+      return true;
+    },
+  );
   try {
     final cert = socket.peerCertificate;
     if (cert == null) throw StateError('No peer certificate');
@@ -203,8 +323,10 @@ String formatReport(String transport, List<CaseResult> results) {
     ..writeln();
   for (final r in results) {
     final c = r.testCase;
-    sb.writeln('${r.passed ? 'PASS' : 'FAIL'}  ${c.title}  '
-        '(${describe(c)}, ${r.elapsed.inMilliseconds} ms)');
+    sb.writeln(
+      '${r.passed ? 'PASS' : 'FAIL'}  ${c.title}  '
+      '(${describe(c)}, ${r.elapsed.inMilliseconds} ms)',
+    );
     for (final line in detailLines(r)) {
       sb.writeln('      $line');
     }
@@ -220,7 +342,8 @@ List<String> detailLines(CaseResult r) {
       'status=${result.status.name} records=${result.answer.records.length}'
           ' usable=${result.usableRecords.length} nx=${result.answer.nxDomain}'
           '${result.answer.aliases.isEmpty ? '' : ' via=${result.answer.aliases.join(',')}'}',
-      if (result.error != null) 'error: ${result.error!.name} (EDE ${result.error!.edeCode})',
+      if (result.error != null)
+        'error: ${result.error!.name} (EDE ${result.error!.edeCode})',
       if (result.reason != null) 'reason: ${result.reason}',
       for (final record in result.records) 'tlsa: $record',
     ],

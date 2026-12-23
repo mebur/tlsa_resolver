@@ -75,11 +75,15 @@ Proof nsecProveNoData(DnsName name, int type, List<Nsec> nsecs, DnsName zone) {
   final cover = _coveringNsec(nsecs, name);
   if (cover == null) return Proof.failed;
   // Empty non-terminal: the name exists only because something below it does.
-  if (type != RRType.ds && cover.next.isStrictSubdomainOf(name)) return Proof.proven;
+  if (type != RRType.ds && cover.next.isStrictSubdomainOf(name)) {
+    return Proof.proven;
+  }
   // Wildcard NODATA: the name is synthesised from *.CE, which lacks the type.
   final wildcard = _wildcardAt(_nsecClosestEncloser(cover, name, zone));
   for (final nsec in nsecs) {
-    if (nsec.owner == wildcard && _typeAbsent(nsec.types, type)) return Proof.proven;
+    if (nsec.owner == wildcard && _typeAbsent(nsec.types, type)) {
+      return Proof.proven;
+    }
   }
   return Proof.failed;
 }
@@ -89,7 +93,11 @@ Proof nsecProveNoData(DnsName name, int type, List<Nsec> nsecs, DnsName zone) {
 /// that the closest encloser is that parent (RFC 4035 §5.3.4). Otherwise a
 /// wildcard answer could be replayed for a name below an existing one.
 Proof nsecProveWildcardExpansion(
-    DnsName name, int rrsigLabels, List<Nsec> nsecs, DnsName zone) {
+  DnsName name,
+  int rrsigLabels,
+  List<Nsec> nsecs,
+  DnsName zone,
+) {
   final cover = _coveringNsec(nsecs, name);
   if (cover == null) return Proof.failed;
   return _nsecClosestEncloser(cover, name, zone).labelCount == rrsigLabels
@@ -106,14 +114,14 @@ const _nsec3HashLength = 20;
 /// cover far more than the zone meant it to.
 class Nsec3Prover {
   Nsec3Prover(List<Nsec3> records, this.zone)
-      : records = [
-          for (final r in records)
-            if (r.hashAlgorithm == 1 &&
-                r.zone == zone &&
-                r.ownerHash?.length == _nsec3HashLength &&
-                r.nextHash.length == _nsec3HashLength)
-              r,
-        ];
+    : records = [
+        for (final r in records)
+          if (r.hashAlgorithm == 1 &&
+              r.zone == zone &&
+              r.ownerHash?.length == _nsec3HashLength &&
+              r.nextHash.length == _nsec3HashLength)
+            r,
+      ];
 
   final List<Nsec3> records;
   final DnsName zone;
@@ -122,9 +130,11 @@ class Nsec3Prover {
   bool get tooManyIterations =>
       records.any((r) => r.iterations > maxNsec3Iterations);
 
-  Uint8List _hash(DnsName name, Nsec3 r) => _hashes.putIfAbsent(
-      (name, String.fromCharCodes(r.salt), r.iterations),
-      () => nsec3Hash(name, r.salt, r.iterations));
+  Uint8List _hash(DnsName name, Nsec3 r) => _hashes.putIfAbsent((
+    name,
+    String.fromCharCodes(r.salt),
+    r.iterations,
+  ), () => nsec3Hash(name, r.salt, r.iterations));
 
   Nsec3? _matching(DnsName name) {
     for (final r in records) {
@@ -185,7 +195,9 @@ class Nsec3Prover {
     if (type == RRType.ds) return ce.$2.optOut ? Proof.optOut : Proof.failed;
     // §8.7: wildcard NODATA.
     final wildcard = _matching(_wildcardAt(ce.$1));
-    if (wildcard != null && _typeAbsent(wildcard.types, type)) return Proof.proven;
+    if (wildcard != null && _typeAbsent(wildcard.types, type)) {
+      return Proof.proven;
+    }
     return Proof.failed;
   }
 

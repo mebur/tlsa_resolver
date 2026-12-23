@@ -47,27 +47,40 @@ class DaneException implements IOException {
 ///
 /// [connectTo] connects to another host while checking [host]'s records,
 /// to try a server that should not match.
-Future<SecureSocket> connectWithDane(TlsaResolver resolver, String host, int port,
-    {bool pinned = false, String? connectTo}) async {
+Future<SecureSocket> connectWithDane(
+  TlsaResolver resolver,
+  String host,
+  int port, {
+  bool pinned = false,
+  String? connectTo,
+}) async {
   final tlsa = await resolver.lookup(host, port: port);
   if (tlsa.isFailure) {
-    throw DaneException('TLSA lookup for $host failed (${tlsa.status.name}): ${tlsa.reason}');
+    throw DaneException(
+      'TLSA lookup for $host failed (${tlsa.status.name}): ${tlsa.reason}',
+    );
   }
   final daneApplies = tlsa.daneApplies;
   if (pinned && !daneApplies) {
-    throw DaneException('$host publishes no secure, usable TLSA records for port $port '
-        '(${tlsa.status.name}${tlsa.reason == null ? '' : ': ${tlsa.reason}'})');
+    throw DaneException(
+      '$host publishes no secure, usable TLSA records for port $port '
+      '(${tlsa.status.name}${tlsa.reason == null ? '' : ': ${tlsa.reason}'})',
+    );
   }
 
   var pkixValidated = true;
-  final socket = await SecureSocket.connect(connectTo ?? host, port,
-      timeout: const Duration(seconds: 10), onBadCertificate: (_) {
-    // Called when ordinary validation fails, with whichever certificate
-    // failed (not always the leaf). Without DANE that is the end of it;
-    // with DANE, finish the handshake and judge the leaf below.
-    pkixValidated = false;
-    return daneApplies;
-  });
+  final socket = await SecureSocket.connect(
+    connectTo ?? host,
+    port,
+    timeout: const Duration(seconds: 10),
+    onBadCertificate: (_) {
+      // Called when ordinary validation fails, with whichever certificate
+      // failed (not always the leaf). Without DANE that is the end of it;
+      // with DANE, finish the handshake and judge the leaf below.
+      pkixValidated = false;
+      return daneApplies;
+    },
+  );
   if (!daneApplies) return socket;
 
   final leaf = socket.peerCertificate;
@@ -78,10 +91,10 @@ Future<SecureSocket> connectWithDane(TlsaResolver resolver, String host, int por
 
   socket.destroy();
   throw DaneException(switch (verdict?.outcome) {
-    DaneOutcome.needsChainCheck =>
-      'only a DANE-TA record matched, and dart:io does not expose the chain to check it',
+    DaneOutcome.needsChainCheck => 'only a DANE-TA record matched, and dart:io does not expose the chain to check it',
     null => 'the server sent no certificate',
-    _ => 'the certificate of ${connectTo ?? host} matches none of the TLSA records of $host',
+    _ =>
+      'the certificate of ${connectTo ?? host} matches none of the TLSA records of $host',
   });
 }
 
@@ -90,19 +103,34 @@ Future<SecureSocket> connectWithDane(TlsaResolver resolver, String host, int por
 /// `pinned: true`). The check happens on connecting, before any request,
 /// headers or body, is sent. Plain http:// and proxies are refused: through
 /// a proxy, the client would not see the backend's certificate.
-HttpClient pinnedHttpClient(TlsaResolver resolver, {String? connectTo}) => HttpClient()
-  ..findProxy = ((_) => 'DIRECT')
-  ..connectionFactory = (uri, proxyHost, proxyPort) async {
-    if (uri.scheme != 'https') throw DaneException('Refusing ${uri.scheme}://${uri.host}: not HTTPS');
-    // HttpClient uses the SecureSocket as it is, without securing it again.
-    return ConnectionTask.fromSocket(
-        connectWithDane(resolver, uri.host, uri.port, pinned: true, connectTo: connectTo), () {});
-  };
+HttpClient pinnedHttpClient(TlsaResolver resolver, {String? connectTo}) =>
+    HttpClient()
+      ..findProxy = ((_) => 'DIRECT')
+      ..connectionFactory = (uri, proxyHost, proxyPort) async {
+        if (uri.scheme != 'https') {
+          throw DaneException(
+            'Refusing ${uri.scheme}://${uri.host}: not HTTPS',
+          );
+        }
+        // HttpClient uses the SecureSocket as it is, without securing it again.
+        return ConnectionTask.fromSocket(
+          connectWithDane(
+            resolver,
+            uri.host,
+            uri.port,
+            pinned: true,
+            connectTo: connectTo,
+          ),
+          () {},
+        );
+      };
 
 Future<void> main(List<String> args) async {
   if (args.isEmpty) {
-    print('Usage: dart run tool/dane_connect.dart <host> [port] [--connect <other host>] [--pinned]\n'
-        '       dart run tool/dane_connect.dart <https URL> --pinned');
+    print(
+      'Usage: dart run tool/dane_connect.dart <host> [port] [--connect <other host>] [--pinned]\n'
+      '       dart run tool/dane_connect.dart <https URL> --pinned',
+    );
     exit(64);
   }
   final rest = [...args];
@@ -110,9 +138,12 @@ Future<void> main(List<String> args) async {
   if (pinned && rest.first.startsWith('https://')) {
     final client = pinnedHttpClient(TlsaResolver());
     try {
-      final response = await (await client.getUrl(Uri.parse(rest.first))).close();
+      final response = await (await client.getUrl(Uri.parse(rest.first)))
+          .close();
       await response.drain<void>();
-      print('HTTP ${response.statusCode}: the certificate matches a TLSA record.');
+      print(
+        'HTTP ${response.statusCode}: the certificate matches a TLSA record.',
+      );
     } on DaneException catch (e) {
       print('Refused: ${e.message}');
       exitCode = 1;
@@ -132,13 +163,21 @@ Future<void> main(List<String> args) async {
 
   final resolver = TlsaResolver();
   final tlsa = await resolver.lookup(host, port: port);
-  print('TLSA _$port._tcp.$host: ${tlsa.status.name}, '
-      '${tlsa.usableRecords.length} usable record(s)${tlsa.reason == null ? '' : ' (${tlsa.reason})'}');
+  print(
+    'TLSA _$port._tcp.$host: ${tlsa.status.name}, '
+    '${tlsa.usableRecords.length} usable record(s)${tlsa.reason == null ? '' : ' (${tlsa.reason})'}',
+  );
   try {
-    final socket = await connectWithDane(resolver, host, port, pinned: pinned, connectTo: connectTo);
-    print(tlsa.daneApplies
-        ? 'Connected: the certificate matches a TLSA record.'
-        : 'Connected: no DANE for this host, so ordinary certificate validation decided.');
+    final socket = await connectWithDane(
+      resolver,
+      host,
+      port,
+      pinned: pinned,
+      connectTo: connectTo,
+    );
+    print(
+      tlsa.daneApplies ? 'Connected: the certificate matches a TLSA record.' : 'Connected: no DANE for this host, so ordinary certificate validation decided.',
+    );
     socket.destroy();
   } on DaneException catch (e) {
     print('Refused: ${e.message}');

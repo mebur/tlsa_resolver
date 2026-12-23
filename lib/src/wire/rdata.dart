@@ -11,9 +11,18 @@ void _require(bool ok, String what) {
 
 /// RRSIG (RFC 4034 §3).
 class Rrsig {
-  Rrsig._(this.record, this.typeCovered, this.algorithm, this.labels,
-      this.originalTtl, this.expiration, this.inception, this.keyTag,
-      this.signer, this.signature);
+  Rrsig._(
+    this.record,
+    this.typeCovered,
+    this.algorithm,
+    this.labels,
+    this.originalTtl,
+    this.expiration,
+    this.inception,
+    this.keyTag,
+    this.signer,
+    this.signature,
+  );
 
   factory Rrsig.fromRecord(ResourceRecord rr) {
     final d = rr.rdata;
@@ -21,9 +30,18 @@ class Rrsig {
     final v = _view(d);
     final (signer, end) = readRdataName(d, 18);
     _require(end < d.length, 'RRSIG');
-    return Rrsig._(rr, v.getUint16(0), d[2], d[3], v.getUint32(4),
-        v.getUint32(8), v.getUint32(12), v.getUint16(16), signer,
-        Uint8List.sublistView(d, end));
+    return Rrsig._(
+      rr,
+      v.getUint16(0),
+      d[2],
+      d[3],
+      v.getUint32(4),
+      v.getUint32(8),
+      v.getUint32(12),
+      v.getUint16(16),
+      signer,
+      Uint8List.sublistView(d, end),
+    );
   }
 
   final ResourceRecord record;
@@ -64,13 +82,24 @@ class Rrsig {
 
 /// DNSKEY (RFC 4034 §2).
 class Dnskey {
-  Dnskey._(this.record, this.flags, this.protocol, this.algorithm, this.publicKey);
+  Dnskey._(
+    this.record,
+    this.flags,
+    this.protocol,
+    this.algorithm,
+    this.publicKey,
+  );
 
   factory Dnskey.fromRecord(ResourceRecord rr) {
     final d = rr.rdata;
     _require(d.length >= 4, 'DNSKEY');
-    return Dnskey._(rr, _view(d).getUint16(0), d[2], d[3],
-        Uint8List.sublistView(d, 4));
+    return Dnskey._(
+      rr,
+      _view(d).getUint16(0),
+      d[2],
+      d[3],
+      Uint8List.sublistView(d, 4),
+    );
   }
 
   final ResourceRecord record;
@@ -174,8 +203,15 @@ extension on DnsName {
 
 /// NSEC3 (RFC 5155 §3).
 class Nsec3 {
-  Nsec3._(this.record, this.hashAlgorithm, this.flags, this.iterations,
-      this.salt, this.nextHash, this.types);
+  Nsec3._(
+    this.record,
+    this.hashAlgorithm,
+    this.flags,
+    this.iterations,
+    this.salt,
+    this.nextHash,
+    this.types,
+  );
 
   factory Nsec3.fromRecord(ResourceRecord rr) {
     final d = rr.rdata;
@@ -188,8 +224,15 @@ class Nsec3 {
     _require(hashLength > 0 && pos + hashLength <= d.length, 'NSEC3');
     final next = Uint8List.sublistView(d, pos, pos + hashLength);
     pos += hashLength;
-    return Nsec3._(rr, d[0], d[1], _view(d).getUint16(2), salt, next,
-        TypeBitmap.parse(d, pos, 'NSEC3'));
+    return Nsec3._(
+      rr,
+      d[0],
+      d[1],
+      _view(d).getUint16(2),
+      salt,
+      next,
+      TypeBitmap.parse(d, pos, 'NSEC3'),
+    );
   }
 
   final ResourceRecord record;

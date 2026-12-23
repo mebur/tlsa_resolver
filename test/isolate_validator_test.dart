@@ -14,14 +14,26 @@ void main() {
 
   setUp(() {
     h = TestHierarchy();
-    h.dns.on(name, RRType.tlsa,
-        FakeResponse(answers: h.example.signed_([tlsaRecord(name, 3, 1, 1, List.filled(32, 7))])));
+    h.dns.on(
+      name,
+      RRType.tlsa,
+      FakeResponse(
+        answers: h.example.signed_([
+          tlsaRecord(name, 3, 1, 1, List.filled(32, 7)),
+        ]),
+      ),
+    );
   });
 
   IsolateValidator background(DnsTransport transport) {
     final anchor = h.root.dsValue;
     return IsolateValidator(
-        () => DnssecValidator(transport, trustAnchors: [anchor], clock: () => testNow));
+      () => DnssecValidator(
+        transport,
+        trustAnchors: [anchor],
+        clock: () => testNow,
+      ),
+    );
   }
 
   test('gives the same answer as validating in place', () async {
@@ -33,19 +45,27 @@ void main() {
     expect(remote.records.map((r) => '$r'), local.records.map((r) => '$r'));
   });
 
-  test('the calling isolate keeps running while the background one validates', () async {
-    // The transport busies its isolate for 300 ms per query.
-    final v = background(_BusyTransport(h.dns, const Duration(milliseconds: 300)));
-    addTearDown(v.close);
-    var ticks = 0;
-    final timer = Timer.periodic(const Duration(milliseconds: 10), (_) => ticks++);
-    final result = await v.resolve(n(name), RRType.tlsa);
-    timer.cancel();
-    expect(result.status, SecurityStatus.secure, reason: result.reason);
-    // Several queries at 300 ms each: well over a second of blocking that
-    // the calling isolate did not see.
-    expect(ticks, greaterThan(50));
-  });
+  test(
+    'the calling isolate keeps running while the background one validates',
+    () async {
+      // The transport busies its isolate for 300 ms per query.
+      final v = background(
+        _BusyTransport(h.dns, const Duration(milliseconds: 300)),
+      );
+      addTearDown(v.close);
+      var ticks = 0;
+      final timer = Timer.periodic(
+        const Duration(milliseconds: 10),
+        (_) => ticks++,
+      );
+      final result = await v.resolve(n(name), RRType.tlsa);
+      timer.cancel();
+      expect(result.status, SecurityStatus.secure, reason: result.reason);
+      // Several queries at 300 ms each: well over a second of blocking that
+      // the calling isolate did not see.
+      expect(ticks, greaterThan(50));
+    },
+  );
 
   test('concurrent lookups are answered separately', () async {
     final v = background(h.dns);
@@ -55,8 +75,11 @@ void main() {
       v.resolve(n('_443._tcp.nothing.example.test.'), RRType.tlsa),
       v.resolve(n(name), RRType.tlsa),
     ]);
-    expect(results.map((r) => r.status),
-        [SecurityStatus.secure, SecurityStatus.indeterminate, SecurityStatus.secure]);
+    expect(results.map((r) => r.status), [
+      SecurityStatus.secure,
+      SecurityStatus.indeterminate,
+      SecurityStatus.secure,
+    ]);
     expect(results[1].name, n('_443._tcp.nothing.example.test.'));
   });
 
@@ -66,25 +89,46 @@ void main() {
     await v.clearCache(); // before the isolate exists: nothing to do
     await v.resolve(n(name), RRType.tlsa);
     await v.clearCache();
-    expect((await v.resolve(n(name), RRType.tlsa)).status, SecurityStatus.secure);
+    expect(
+      (await v.resolve(n(name), RRType.tlsa)).status,
+      SecurityStatus.secure,
+    );
   });
 
   test('an error in the background isolate is passed back', () async {
     final v = background(_ThrowingTransport());
     addTearDown(v.close);
-    await expectLater(v.resolve(n(name), RRType.tlsa),
-        throwsA(isA<RemoteError>().having((e) => e.toString(), 'message', contains('transport bug'))));
+    await expectLater(
+      v.resolve(n(name), RRType.tlsa),
+      throwsA(
+        isA<RemoteError>().having(
+          (e) => e.toString(),
+          'message',
+          contains('transport bug'),
+        ),
+      ),
+    );
   });
 
   test('a new isolate is started after the old one dies', () async {
-    final v = background(_KillingTransport(h.dns, n('_443._tcp.kill.example.test.')));
+    final v = background(
+      _KillingTransport(h.dns, n('_443._tcp.kill.example.test.')),
+    );
     addTearDown(v.close);
-    await expectLater(v.resolve(n('_443._tcp.kill.example.test.'), RRType.tlsa), throwsA(isA<RemoteError>()));
-    expect((await v.resolve(n(name), RRType.tlsa)).status, SecurityStatus.secure);
+    await expectLater(
+      v.resolve(n('_443._tcp.kill.example.test.'), RRType.tlsa),
+      throwsA(isA<RemoteError>()),
+    );
+    expect(
+      (await v.resolve(n(name), RRType.tlsa)).status,
+      SecurityStatus.secure,
+    );
   });
 
   test('close lets lookups in progress finish and refuses new ones', () async {
-    final v = background(_BusyTransport(h.dns, const Duration(milliseconds: 20)));
+    final v = background(
+      _BusyTransport(h.dns, const Duration(milliseconds: 20)),
+    );
     final pending = v.resolve(n(name), RRType.tlsa);
     await Future<void>.delayed(const Duration(milliseconds: 50));
     await v.close();
