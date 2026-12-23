@@ -1,3 +1,12 @@
+## 0.2.2
+
+* `DirectDnsTransport`: a TCP connection reset by the resolver is now
+  always a `DnsTransportException`. On Linux it could still surface as a
+  bare `OSError`.
+* The code is formatted with `dart format`, and CI and the publish workflow
+  fail on unformatted files. No change in behaviour.
+* Tests: DANE matching is tested with ML-DSA and SLH-DSA certificates.
+
 ## 0.2.1
 
 * README: how to pin your own backend's certificate with a TLSA record,
