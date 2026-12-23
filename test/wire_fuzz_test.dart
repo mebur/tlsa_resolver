@@ -30,8 +30,11 @@ import 'support/fake_dns.dart';
 /// FUZZ_ITERATIONS sets the scale as for test/fuzz_test.dart (this test
 /// runs 5 times as many, as each is cheap) and FUZZ_SEED the seed.
 void main() {
-  final iterations = 5 * int.parse(Platform.environment['FUZZ_ITERATIONS'] ?? '400');
-  final seed = int.parse(Platform.environment['FUZZ_SEED'] ?? '${Random().nextInt(1 << 32)}');
+  final iterations =
+      5 * int.parse(Platform.environment['FUZZ_ITERATIONS'] ?? '400');
+  final seed = int.parse(
+    Platform.environment['FUZZ_SEED'] ?? '${Random().nextInt(1 << 32)}',
+  );
   final corpus = _corpus();
 
   test('compression does not change what a message says', () {
@@ -40,9 +43,15 @@ void main() {
       final plain = _encode(message, compress: false);
       final compressed = _encode(message, compress: true);
       expect(compressed.length, lessThan(plain.length));
-      expect(_describe(DnsMessage.parse(compressed)), _describe(DnsMessage.parse(plain)));
+      expect(
+        _describe(DnsMessage.parse(compressed)),
+        _describe(DnsMessage.parse(plain)),
+      );
       final partly = _encode(message, compress: true, rnd: rnd);
-      expect(_describe(DnsMessage.parse(partly)), _describe(DnsMessage.parse(plain)));
+      expect(
+        _describe(DnsMessage.parse(partly)),
+        _describe(DnsMessage.parse(plain)),
+      );
     }
   });
 
@@ -53,7 +62,11 @@ void main() {
     for (var i = 0; i < iterations && failures.length < 5; i++) {
       final message = corpus[rnd.nextInt(corpus.length)];
       final applied = <String>[];
-      final bytes = _mutate(_encode(message, compress: rnd.nextBool(), rnd: rnd), rnd, applied);
+      final bytes = _mutate(
+        _encode(message, compress: rnd.nextBool(), rnd: rnd),
+        rnd,
+        applied,
+      );
       final problem = _check(bytes, rnd);
       if (problem == 'parsed') {
         parsed++;
@@ -84,8 +97,15 @@ String? _check(Uint8List bytes, Random rnd) {
   } catch (e, st) {
     return 'parse threw ${e.runtimeType}: $e\n$st';
   }
-  final records = [...message.answers, ...message.authority, ...message.additional];
-  for (final name in [for (final q in message.questions) q.name, for (final r in records) r.name]) {
+  final records = [
+    ...message.answers,
+    ...message.authority,
+    ...message.additional,
+  ];
+  for (final name in [
+    for (final q in message.questions) q.name,
+    for (final r in records) r.name,
+  ]) {
     final problem = _checkName(name);
     if (problem != null) return problem;
   }
@@ -96,7 +116,9 @@ String? _check(Uint8List bytes, Random rnd) {
       return 'canonicalRdata of $r threw ${e.runtimeType}: $e';
     }
     // The record's own type, and the RDATA read as another type.
-    final problem = _readRdata(r, r.type) ?? _readRdata(r, _rdataTypes[rnd.nextInt(_rdataTypes.length)]);
+    final problem =
+        _readRdata(r, r.type) ??
+        _readRdata(r, _rdataTypes[rnd.nextInt(_rdataTypes.length)]);
     if (problem != null) return problem;
   }
   if (records.every((r) => r.rdata.length <= 0xffff)) {
@@ -108,7 +130,9 @@ String? _check(Uint8List bytes, Random rnd) {
       } catch (e) {
         return 're-encoded (compress: $compress) message does not parse: $e';
       }
-      if (_describe(reparsed) != again) return 're-encoded (compress: $compress) message differs';
+      if (_describe(reparsed) != again) {
+        return 're-encoded (compress: $compress) message differs';
+      }
     }
   }
   return 'parsed';
@@ -121,11 +145,20 @@ String? _checkName(DnsName name) {
   } catch (e) {
     return 'presentation form "$name" does not parse: $e';
   }
-  if (back != name || !_same(back.toWire(), name.toWire())) return 'presentation form "$name" changes the name';
+  if (back != name || !_same(back.toWire(), name.toWire())) {
+    return 'presentation form "$name" changes the name';
+  }
   return null;
 }
 
-const _rdataTypes = [RRType.rrsig, RRType.dnskey, RRType.ds, RRType.nsec, RRType.nsec3, RRType.tlsa];
+const _rdataTypes = [
+  RRType.rrsig,
+  RRType.dnskey,
+  RRType.ds,
+  RRType.nsec,
+  RRType.nsec3,
+  RRType.tlsa,
+];
 
 String? _readRdata(ResourceRecord r, int type) {
   final typed = ResourceRecord(r.name, type, r.cls, r.ttl, r.rdata);
@@ -169,8 +202,10 @@ bool _same(List<int> a, List<int> b) {
 
 /// Everything a parsed message says, for comparing two parses.
 String _describe(DnsMessage m) {
-  String hex(List<int> b) => b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
-  String record(ResourceRecord r) => '${hex(r.name.toWire())} ${r.type} ${r.cls} ${r.ttl} ${hex(r.rdata)}';
+  String hex(List<int> b) =>
+      b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
+  String record(ResourceRecord r) =>
+      '${hex(r.name.toWire())} ${r.type} ${r.cls} ${r.ttl} ${hex(r.rdata)}';
   return [
     'id ${m.id} flags ${m.flags} rcode ${m.rcode}',
     for (final q in m.questions) 'q ${hex(q.name.toWire())} ${q.type} ${q.cls}',
@@ -213,7 +248,8 @@ Uint8List _encode(DnsMessage m, {required bool compress, Random? rnd}) {
   final out = BytesBuilder();
   final offsets = <String, int>{};
   void u16(int v) => out.add([v >> 8 & 0xff, v & 0xff]);
-  void u32(int v) => out.add([v >> 24 & 0xff, v >> 16 & 0xff, v >> 8 & 0xff, v & 0xff]);
+  void u32(int v) =>
+      out.add([v >> 24 & 0xff, v >> 16 & 0xff, v >> 8 & 0xff, v & 0xff]);
 
   void name(DnsName n, BytesBuilder into, int base) {
     final useCompression = compress && (rnd?.nextBool() ?? true);
@@ -289,7 +325,12 @@ List<DnsMessage> _corpus() {
     id: 0x1234,
     flags: 0x8180 | rcode,
     rcode: rcode,
-    questions: [Question(answers.isEmpty ? authority.first.name : answers.first.name, RRType.a)],
+    questions: [
+      Question(
+        answers.isEmpty ? authority.first.name : answers.first.name,
+        RRType.a,
+      ),
+    ],
     answers: answers,
     authority: authority,
     additional: additional,
@@ -300,9 +341,19 @@ List<DnsMessage> _corpus() {
     List<String> names, {
     List<int> before = const [],
     List<int> after = const [],
-  }) => rr(n(owner), type, [...before, for (final x in names) ...n(x).toWire(), ...after]);
+  }) => rr(n(owner), type, [
+    ...before,
+    for (final x in names) ...n(x).toWire(),
+    ...after,
+  ]);
   // EDNS OPT with extended rcode bits and the DO flag.
-  final opt = ResourceRecord(DnsName.root, RRType.opt, 1232, 0x01008000, Uint8List(0));
+  final opt = ResourceRecord(
+    DnsName.root,
+    RRType.opt,
+    1232,
+    0x01008000,
+    Uint8List(0),
+  );
   // A name with bytes that need escaping in presentation format.
   final odd = DnsName([
     Uint8List.fromList('a.b'.codeUnits),
@@ -328,13 +379,27 @@ List<DnsMessage> _corpus() {
       ],
       additional: [opt],
     ),
-    message(ex.signed_([tlsaRecord('_443._tcp.www.example.test.', 3, 1, 1, List.generate(32, (i) => i))])),
+    message(
+      ex.signed_([
+        tlsaRecord(
+          '_443._tcp.www.example.test.',
+          3,
+          1,
+          1,
+          List.generate(32, (i) => i),
+        ),
+      ]),
+    ),
     message(
       [],
       authority: [
         ...ex.signed_([ex.soa]),
         ...ex.signed_([
-          ex.nsec('example.test.', 'www.example.test.', {RRType.soa, RRType.ns, RRType.dnskey}),
+          ex.nsec('example.test.', 'www.example.test.', {
+            RRType.soa,
+            RRType.ns,
+            RRType.dnskey,
+          }),
         ]),
       ],
       rcode: Rcode.nxDomain,
@@ -350,8 +415,18 @@ List<DnsMessage> _corpus() {
       [
         named('alias.example.test.', RRType.cname, ['www.example.test.']),
         named('www.example.test.', RRType.cname, ['host.example.test.']),
-        named('example.test.', RRType.mx, ['mail.example.test.'], before: [0, 10]),
-        named('_sip._tcp.example.test.', RRType.srv, ['sip.example.test.'], before: [0, 1, 0, 2, 0x13, 0xc4]),
+        named(
+          'example.test.',
+          RRType.mx,
+          ['mail.example.test.'],
+          before: [0, 10],
+        ),
+        named(
+          '_sip._tcp.example.test.',
+          RRType.srv,
+          ['sip.example.test.'],
+          before: [0, 1, 0, 2, 0x13, 0xc4],
+        ),
         named('example.test.', RRType.ns, ['ns1.example.test.']),
         named('example.test.', RRType.ns, ['ns2.example.test.']),
         named('sub.example.test.', RRType.dname, ['other.test.']),
@@ -379,7 +454,9 @@ Uint8List _mutate(Uint8List original, Random rnd, List<String> applied) {
   final rounds = 1 + rnd.nextInt(2);
   for (var round = 0; round < rounds && d.length > 12; round++) {
     // Most edits past the header, where names and records are.
-    int position() => rnd.nextInt(4) == 0 ? rnd.nextInt(d.length) : 12 + rnd.nextInt(d.length - 12);
+    int position() => rnd.nextInt(4) == 0
+        ? rnd.nextInt(d.length)
+        : 12 + rnd.nextInt(d.length - 12);
     switch (rnd.nextInt(7)) {
       case 0:
         final flips = 1 + rnd.nextInt(3);
@@ -406,7 +483,11 @@ Uint8List _mutate(Uint8List original, Random rnd, List<String> applied) {
         applied.add('truncated to $length bytes');
       case 4:
         final p = position(), n = 1 + rnd.nextInt(4);
-        d = Uint8List.fromList([...d.take(p), for (var i = 0; i < n; i++) rnd.nextInt(256), ...d.skip(p)]);
+        d = Uint8List.fromList([
+          ...d.take(p),
+          for (var i = 0; i < n; i++) rnd.nextInt(256),
+          ...d.skip(p),
+        ]);
         applied.add('$n bytes inserted at $p');
       case 5:
         final p = position(), n = 1 + rnd.nextInt(min(4, d.length - p));

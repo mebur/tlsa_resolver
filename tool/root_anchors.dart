@@ -24,7 +24,9 @@ Future<void> main(List<String> args) async {
   final String xml;
   try {
     final file = args.indexOf('--file');
-    xml = file >= 0 ? await File(args[file + 1]).readAsString() : await _fetch();
+    xml = file >= 0
+        ? await File(args[file + 1]).readAsString()
+        : await _fetch();
   } catch (e) {
     print('Could not get the root anchors: $e');
     exit(2);
@@ -39,17 +41,24 @@ Future<void> main(List<String> args) async {
   }
 
   final now = DateTime.now().toUtc();
-  final builtIn = {for (final ds in rootTrustAnchors) _key(ds.keyTag, ds.algorithm, ds.digestType, ds.digest)};
+  final builtIn = {
+    for (final ds in rootTrustAnchors)
+      _key(ds.keyTag, ds.algorithm, ds.digestType, ds.digest),
+  };
   final problems = <String>[];
 
   for (final a in published) {
     final key = _key(a.keyTag, a.algorithm, a.digestType, a.digest);
     final retired = a.validUntil != null && !a.validUntil!.isAfter(now);
     if (retired && builtIn.remove(key)) {
-      problems.add('Key tag ${a.keyTag} is built in but IANA ended it on ${a.validUntil}: remove it.');
+      problems.add(
+        'Key tag ${a.keyTag} is built in but IANA ended it on ${a.validUntil}: remove it.',
+      );
     } else if (!retired && !builtIn.remove(key)) {
-      problems.add('Key tag ${a.keyTag} (valid from ${a.validFrom}) is published by IANA '
-          'but not built in: add it.');
+      problems.add(
+        'Key tag ${a.keyTag} (valid from ${a.validFrom}) is published by IANA '
+        'but not built in: add it.',
+      );
     } else if (!retired) {
       print('Key tag ${a.keyTag}: built in, valid from ${a.validFrom}.');
     }
@@ -82,7 +91,14 @@ Future<String> _fetch() async {
 }
 
 class _Anchor {
-  _Anchor(this.keyTag, this.algorithm, this.digestType, this.digest, this.validFrom, this.validUntil);
+  _Anchor(
+    this.keyTag,
+    this.algorithm,
+    this.digestType,
+    this.digest,
+    this.validFrom,
+    this.validUntil,
+  );
   final int keyTag;
   final int algorithm;
   final int digestType;
@@ -97,7 +113,10 @@ List<_Anchor> _parse(String xml) {
     throw const FormatException('Not the root zone\'s trust anchors');
   }
   final anchors = <_Anchor>[];
-  for (final m in RegExp(r'<KeyDigest\b([^>]*)>(.*?)</KeyDigest>', dotAll: true).allMatches(xml)) {
+  for (final m in RegExp(
+    r'<KeyDigest\b([^>]*)>(.*?)</KeyDigest>',
+    dotAll: true,
+  ).allMatches(xml)) {
     final attributes = m[1]!, body = m[2]!;
     String element(String name) {
       final e = RegExp('<$name>\\s*([^<]*?)\\s*</$name>').firstMatch(body);
@@ -111,14 +130,20 @@ List<_Anchor> _parse(String xml) {
     }
 
     final hex = element('Digest');
-    anchors.add(_Anchor(
-      int.parse(element('KeyTag')),
-      int.parse(element('Algorithm')),
-      int.parse(element('DigestType')),
-      [for (var i = 0; i < hex.length; i += 2) int.parse(hex.substring(i, i + 2), radix: 16)],
-      attribute('validFrom') ?? (throw const FormatException('KeyDigest without validFrom')),
-      attribute('validUntil'),
-    ));
+    anchors.add(
+      _Anchor(
+        int.parse(element('KeyTag')),
+        int.parse(element('Algorithm')),
+        int.parse(element('DigestType')),
+        [
+          for (var i = 0; i < hex.length; i += 2)
+            int.parse(hex.substring(i, i + 2), radix: 16),
+        ],
+        attribute('validFrom') ??
+            (throw const FormatException('KeyDigest without validFrom')),
+        attribute('validUntil'),
+      ),
+    );
   }
   if (anchors.isEmpty) throw const FormatException('No KeyDigest elements');
   return anchors;

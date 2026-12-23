@@ -19,16 +19,19 @@ import 'transport.dart';
 /// queries. It is created on first use in each isolate, so the transport
 /// can be passed to a background validator.
 class DohTransport implements DnsTransport {
-  DohTransport(this.endpoint,
-      {this.timeout = const Duration(seconds: 5), this.createClient = _defaultClient});
+  DohTransport(
+    this.endpoint, {
+    this.timeout = const Duration(seconds: 5),
+    this.createClient = _defaultClient,
+  });
 
   /// Cloudflare (https://cloudflare-dns.com/dns-query).
   DohTransport.cloudflare({Duration timeout = const Duration(seconds: 5)})
-      : this(Uri.https('cloudflare-dns.com', '/dns-query'), timeout: timeout);
+    : this(Uri.https('cloudflare-dns.com', '/dns-query'), timeout: timeout);
 
   /// Google Public DNS (https://dns.google/dns-query).
   DohTransport.google({Duration timeout = const Duration(seconds: 5)})
-      : this(Uri.https('dns.google', '/dns-query'), timeout: timeout);
+    : this(Uri.https('dns.google', '/dns-query'), timeout: timeout);
 
   final Uri endpoint;
 
@@ -48,20 +51,29 @@ class DohTransport implements DnsTransport {
 
   static HttpClient _defaultClient() => HttpClient();
 
-  HttpClient get _client => _clients[this] ??= createClient()..connectionTimeout = timeout;
+  HttpClient get _client =>
+      _clients[this] ??= createClient()..connectionTimeout = timeout;
 
   @override
   Future<Uint8List> send(Uint8List query) async {
     try {
       return await _send(query).timeout(timeout);
     } on TimeoutException {
-      throw DnsTransportException('No DoH answer from ${endpoint.host} within ${timeout.inSeconds} s');
+      throw DnsTransportException(
+        'No DoH answer from ${endpoint.host} within ${timeout.inSeconds} s',
+      );
     } on SocketException catch (e) {
-      throw DnsTransportException('DoH connection to ${endpoint.host} failed: ${e.message}');
+      throw DnsTransportException(
+        'DoH connection to ${endpoint.host} failed: ${e.message}',
+      );
     } on HttpException catch (e) {
-      throw DnsTransportException('DoH request to ${endpoint.host} failed: ${e.message}');
+      throw DnsTransportException(
+        'DoH request to ${endpoint.host} failed: ${e.message}',
+      );
     } on HandshakeException catch (e) {
-      throw DnsTransportException('TLS handshake with ${endpoint.host} failed: ${e.message}');
+      throw DnsTransportException(
+        'TLS handshake with ${endpoint.host} failed: ${e.message}',
+      );
     }
   }
 
@@ -75,18 +87,23 @@ class DohTransport implements DnsTransport {
     final response = await request.close();
     if (response.statusCode != HttpStatus.ok) {
       await response.drain<void>();
-      throw DnsTransportException('DoH server ${endpoint.host} answered HTTP ${response.statusCode}');
+      throw DnsTransportException(
+        'DoH server ${endpoint.host} answered HTTP ${response.statusCode}',
+      );
     }
     if (response.headers.contentType?.mimeType != _mediaType) {
       await response.drain<void>();
       throw DnsTransportException(
-          'DoH server ${endpoint.host} answered ${response.headers.contentType} instead of $_mediaType');
+        'DoH server ${endpoint.host} answered ${response.headers.contentType} instead of $_mediaType',
+      );
     }
     final body = BytesBuilder(copy: false);
     await for (final chunk in response) {
       body.add(chunk);
       if (body.length > _maxResponseBytes) {
-        throw DnsTransportException('DoH answer from ${endpoint.host} is over $_maxResponseBytes bytes');
+        throw DnsTransportException(
+          'DoH answer from ${endpoint.host} is over $_maxResponseBytes bytes',
+        );
       }
     }
     return body.takeBytes();

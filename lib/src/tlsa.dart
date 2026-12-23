@@ -39,7 +39,12 @@ class TlsaRecord {
   /// three fixed fields.
   factory TlsaRecord.fromRdata(Uint8List rdata) {
     if (rdata.length < 4) throw const FormatException('TLSA RDATA too short');
-    return TlsaRecord(rdata[0], rdata[1], rdata[2], Uint8List.fromList(rdata.sublist(3)));
+    return TlsaRecord(
+      rdata[0],
+      rdata[1],
+      rdata[2],
+      Uint8List.fromList(rdata.sublist(3)),
+    );
   }
 
   final int usage;
@@ -52,7 +57,8 @@ class TlsaRecord {
   /// Whether this record can be used: known parameters and a digest of the
   /// right length (RFC 7671 §4.1 says to ignore the rest).
   bool get isUsable {
-    if (usage > TlsaUsage.daneEe || selector > TlsaSelector.subjectPublicKeyInfo) {
+    if (usage > TlsaUsage.daneEe ||
+        selector > TlsaSelector.subjectPublicKeyInfo) {
       return false;
     }
     return switch (matchingType) {
@@ -77,7 +83,8 @@ class TlsaRecord {
       _eq(other.data, data);
 
   @override
-  int get hashCode => Object.hash(usage, selector, matchingType, Object.hashAll(data));
+  int get hashCode =>
+      Object.hash(usage, selector, matchingType, Object.hashAll(data));
 
   static bool _eq(List<int> a, List<int> b) {
     if (a.length != b.length) return false;
@@ -91,10 +98,11 @@ class TlsaRecord {
 /// The result of a TLSA lookup.
 class TlsaResult {
   TlsaResult(this.answer)
-      : records = [
-          for (final rr in answer.records)
-            if (rr.type == RRType.tlsa && rr.rdata.length >= 4) TlsaRecord.fromRdata(rr.rdata),
-        ];
+    : records = [
+        for (final rr in answer.records)
+          if (rr.type == RRType.tlsa && rr.rdata.length >= 4)
+            TlsaRecord.fromRdata(rr.rdata),
+      ];
 
   /// The underlying validated DNS answer.
   final ValidatedAnswer answer;
@@ -108,8 +116,12 @@ class TlsaResult {
   ValidationError? get error => answer.error;
 
   /// Records DANE should act on: present only when the answer is secure.
-  List<TlsaRecord> get usableRecords =>
-      isSecure ? [for (final r in records) if (r.isUsable) r] : const [];
+  List<TlsaRecord> get usableRecords => isSecure
+      ? [
+          for (final r in records)
+            if (r.isUsable) r,
+        ]
+      : const [];
 
   /// Whether DANE applies to the service: there are secure, usable records.
   bool get daneApplies => usableRecords.isNotEmpty;

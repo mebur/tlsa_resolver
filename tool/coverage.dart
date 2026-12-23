@@ -36,19 +36,26 @@ void main(List<String> args) {
   var coreLines = 0, coreHit = 0;
   for (final file in hits.keys.toList()..sort()) {
     final lines = hits[file]!;
-    final missed = [for (final MapEntry(:key, :value) in lines.entries) if (value == 0) key]..sort();
+    final missed = [
+      for (final MapEntry(:key, :value) in lines.entries)
+        if (value == 0) key,
+    ]..sort();
     final hit = lines.length - missed.length;
     if (_core(file)) {
       coreLines += lines.length;
       coreHit += hit;
     }
-    print('${(100 * hit / lines.length).toStringAsFixed(1).padLeft(5)}%  '
-        '${_core(file) ? '*' : ' '} $file'
-        '${missed.isEmpty ? '' : '  (not run: ${missed.join(', ')})'}');
+    print(
+      '${(100 * hit / lines.length).toStringAsFixed(1).padLeft(5)}%  '
+      '${_core(file) ? '*' : ' '} $file'
+      '${missed.isEmpty ? '' : '  (not run: ${missed.join(', ')})'}',
+    );
   }
 
   final core = 100 * coreHit / coreLines;
-  print('\nValidation code (*): ${core.toStringAsFixed(1)}% of $coreLines lines; floor $_floor%.');
+  print(
+    '\nValidation code (*): ${core.toStringAsFixed(1)}% of $coreLines lines; floor $_floor%.',
+  );
   if (core < _floor) {
     print('Below the floor: add tests for the lines listed above.');
     exit(1);

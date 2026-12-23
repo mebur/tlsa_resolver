@@ -10,8 +10,11 @@ import 'transport.dart';
 /// Useful where [NativeDnsTransport] is unavailable (Windows, Android before
 /// 10) or to pin a known DNSSEC-aware resolver such as 1.1.1.1 or 9.9.9.9.
 class DirectDnsTransport implements DnsTransport {
-  DirectDnsTransport(this.server,
-      {this.port = 53, this.timeout = const Duration(seconds: 5)});
+  DirectDnsTransport(
+    this.server, {
+    this.port = 53,
+    this.timeout = const Duration(seconds: 5),
+  });
 
   final InternetAddress server;
   final int port;
@@ -29,38 +32,48 @@ class DirectDnsTransport implements DnsTransport {
     final RawDatagramSocket socket;
     try {
       socket = await RawDatagramSocket.bind(
-          server.type == InternetAddressType.IPv6
-              ? InternetAddress.anyIPv6
-              : InternetAddress.anyIPv4,
-          0,
-          // Dart sets SO_REUSEADDR by default. On Linux the kernel may then
-          // give this socket a port another socket has bound to a specific
-          // address (0.7% of binds in a test with 200 such sockets), and
-          // replies go to that socket instead.
-          reuseAddress: false);
+        server.type == InternetAddressType.IPv6
+            ? InternetAddress.anyIPv6
+            : InternetAddress.anyIPv4,
+        0,
+        // Dart sets SO_REUSEADDR by default. On Linux the kernel may then
+        // give this socket a port another socket has bound to a specific
+        // address (0.7% of binds in a test with 200 such sockets), and
+        // replies go to that socket instead.
+        reuseAddress: false,
+      );
     } on SocketException catch (e) {
       throw DnsTransportException(e.message);
     }
     try {
       final completer = Completer<Uint8List>();
-      socket.listen(onError: (Object e) {
-        // Without this handler a socket error would be uncaught.
-        if (!completer.isCompleted) {
-          completer.completeError(DnsTransportException('UDP socket error: $e'));
-        }
-      }, (event) {
-        if (event != RawSocketEvent.read) return;
-        final datagram = socket.receive();
-        if (datagram == null || datagram.address != server || datagram.port != port) {
-          return;
-        }
-        final data = datagram.data;
-        // Ignore anything that does not echo our query ID.
-        if (data.length >= 2 && data[0] == query[0] && data[1] == query[1] &&
-            !completer.isCompleted) {
-          completer.complete(data);
-        }
-      });
+      socket.listen(
+        onError: (Object e) {
+          // Without this handler a socket error would be uncaught.
+          if (!completer.isCompleted) {
+            completer.completeError(
+              DnsTransportException('UDP socket error: $e'),
+            );
+          }
+        },
+        (event) {
+          if (event != RawSocketEvent.read) return;
+          final datagram = socket.receive();
+          if (datagram == null ||
+              datagram.address != server ||
+              datagram.port != port) {
+            return;
+          }
+          final data = datagram.data;
+          // Ignore anything that does not echo our query ID.
+          if (data.length >= 2 &&
+              data[0] == query[0] &&
+              data[1] == query[1] &&
+              !completer.isCompleted) {
+            completer.complete(data);
+          }
+        },
+      );
       socket.send(query, server, port);
       return await completer.future.timeout(timeout);
     } on TimeoutException {

@@ -54,7 +54,8 @@ class DaneVerdict {
   bool get requiresChainCheck => outcome == DaneOutcome.needsChainCheck;
 
   @override
-  String toString() => 'DaneVerdict(${outcome.name}'
+  String toString() =>
+      'DaneVerdict(${outcome.name}'
       '${match == null ? '' : ', ${match!.record} on certificate ${match!.certificateIndex}'}'
       '${reason == null ? '' : ', $reason'})';
 }
@@ -67,29 +68,40 @@ abstract final class DaneVerifier {
   /// [pkixValidated] says whether the chain passed ordinary PKIX validation,
   /// including the host name check; PKIX-TA(0) and PKIX-EE(1) records only
   /// count when it did.
-  static DaneVerdict verify(TlsaResult result, List<Uint8List> chain,
-      {bool pkixValidated = false}) {
+  static DaneVerdict verify(
+    TlsaResult result,
+    List<Uint8List> chain, {
+    bool pkixValidated = false,
+  }) {
     if (result.isFailure) {
       return DaneVerdict(DaneOutcome.lookupFailed, reason: result.reason);
     }
     final records = result.usableRecords;
     if (records.isEmpty) {
-      return DaneVerdict(DaneOutcome.notApplicable,
-          reason: result.isSecure ? 'No usable TLSA records' : result.reason);
+      return DaneVerdict(
+        DaneOutcome.notApplicable,
+        reason: result.isSecure ? 'No usable TLSA records' : result.reason,
+      );
     }
     if (chain.isEmpty) {
-      return DaneVerdict(DaneOutcome.mismatch, reason: 'Empty certificate chain');
+      return DaneVerdict(
+        DaneOutcome.mismatch,
+        reason: 'Empty certificate chain',
+      );
     }
 
     // Prefer DANE-EE, then DANE-TA, then the PKIX usages. A DANE-TA match
     // still needs the caller's checks, so a match that needs none wins.
-    final ordered = [...records]..sort((a, b) => _preference(a.usage) - _preference(b.usage));
+    final ordered = [...records]
+      ..sort((a, b) => _preference(a.usage) - _preference(b.usage));
     DaneMatch? anchor;
     for (final record in ordered) {
-      final needsPkix = record.usage == TlsaUsage.pkixTa || record.usage == TlsaUsage.pkixEe;
+      final needsPkix =
+          record.usage == TlsaUsage.pkixTa || record.usage == TlsaUsage.pkixEe;
       if (needsPkix && !pkixValidated) continue;
       if (record.usage == TlsaUsage.daneTa && anchor != null) continue;
-      final leafOnly = record.usage == TlsaUsage.daneEe || record.usage == TlsaUsage.pkixEe;
+      final leafOnly =
+          record.usage == TlsaUsage.daneEe || record.usage == TlsaUsage.pkixEe;
       final candidates = leafOnly ? 1 : chain.length;
       for (var i = 0; i < candidates; i++) {
         if (!matches(record, chain[i])) continue;
@@ -101,20 +113,26 @@ abstract final class DaneVerifier {
       }
     }
     if (anchor != null) {
-      return DaneVerdict(DaneOutcome.needsChainCheck, match: anchor,
-          reason: 'DANE-TA matched certificate ${anchor.certificateIndex}; '
-              'the leaf must chain to it and match the service name');
+      return DaneVerdict(
+        DaneOutcome.needsChainCheck,
+        match: anchor,
+        reason:
+            'DANE-TA matched certificate ${anchor.certificateIndex}; '
+            'the leaf must chain to it and match the service name',
+      );
     }
-    return DaneVerdict(DaneOutcome.mismatch,
-        reason: 'No TLSA record matches the presented chain');
+    return DaneVerdict(
+      DaneOutcome.mismatch,
+      reason: 'No TLSA record matches the presented chain',
+    );
   }
 
   static int _preference(int usage) => switch (usage) {
-        TlsaUsage.daneEe => 0,
-        TlsaUsage.daneTa => 1,
-        TlsaUsage.pkixEe => 2,
-        _ => 3,
-      };
+    TlsaUsage.daneEe => 0,
+    TlsaUsage.daneTa => 1,
+    TlsaUsage.pkixEe => 2,
+    _ => 3,
+  };
 
   /// Whether [record] matches one DER-encoded certificate.
   static bool matches(TlsaRecord record, Uint8List certificateDer) {
@@ -137,17 +155,23 @@ abstract final class DaneVerifier {
 
   /// Computes the TLSA association data for a certificate, e.g. to publish
   /// a `3 1 1` record.
-  static TlsaRecord recordFor(Uint8List certificateDer,
-      {int usage = TlsaUsage.daneEe,
-      int selector = TlsaSelector.subjectPublicKeyInfo,
-      int matchingType = TlsaMatchingType.sha256}) {
+  static TlsaRecord recordFor(
+    Uint8List certificateDer, {
+    int usage = TlsaUsage.daneEe,
+    int selector = TlsaSelector.subjectPublicKeyInfo,
+    int matchingType = TlsaMatchingType.sha256,
+  }) {
     final selected = selector == TlsaSelector.subjectPublicKeyInfo
         ? subjectPublicKeyInfo(certificateDer)
         : certificateDer;
     final data = switch (matchingType) {
       TlsaMatchingType.exact => selected,
-      TlsaMatchingType.sha256 => Uint8List.fromList(sha256.convert(selected).bytes),
-      TlsaMatchingType.sha512 => Uint8List.fromList(sha512.convert(selected).bytes),
+      TlsaMatchingType.sha256 => Uint8List.fromList(
+        sha256.convert(selected).bytes,
+      ),
+      TlsaMatchingType.sha512 => Uint8List.fromList(
+        sha512.convert(selected).bytes,
+      ),
       _ => throw ArgumentError.value(matchingType, 'matchingType'),
     };
     return TlsaRecord(usage, selector, matchingType, data);
@@ -162,9 +186,13 @@ abstract final class DaneVerifier {
   /// ```
   static Uint8List subjectPublicKeyInfo(Uint8List der) {
     final cert = _Der(der, 0);
-    if (cert.tag != 0x30) throw const FormatException('Certificate is not a SEQUENCE');
+    if (cert.tag != 0x30) {
+      throw const FormatException('Certificate is not a SEQUENCE');
+    }
     final tbs = _Der(der, cert.contentStart);
-    if (tbs.tag != 0x30) throw const FormatException('tbsCertificate is not a SEQUENCE');
+    if (tbs.tag != 0x30) {
+      throw const FormatException('tbsCertificate is not a SEQUENCE');
+    }
     var element = _Der(der, tbs.contentStart);
     if (element.tag == 0xa0) element = _Der(der, element.end); // version
     // serialNumber, signature, issuer, validity, subject
@@ -187,7 +215,9 @@ class _Der {
     var length = d[pos++];
     if (length & 0x80 != 0) {
       final n = length & 0x7f;
-      if (n == 0 || n > 4 || pos + n > d.length) throw const FormatException('Bad DER length');
+      if (n == 0 || n > 4 || pos + n > d.length) {
+        throw const FormatException('Bad DER length');
+      }
       length = 0;
       for (var i = 0; i < n; i++) {
         length = (length << 8) | d[pos++];

@@ -86,8 +86,13 @@ class IsolateValidator implements DnssecLookup {
       }
     });
     try {
-      await Isolate.spawn(_run, (replies.sendPort, _create),
-          onExit: replies.sendPort, onError: replies.sendPort, debugName: 'tlsa_resolver validator');
+      await Isolate.spawn(
+        _run,
+        (replies.sendPort, _create),
+        onExit: replies.sendPort,
+        onError: replies.sendPort,
+        debugName: 'tlsa_resolver validator',
+      );
     } catch (_) {
       replies.close();
       _worker = null;

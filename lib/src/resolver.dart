@@ -23,7 +23,8 @@ import 'wire/name.dart';
 /// run off the UI isolate.
 class TlsaResolver {
   TlsaResolver({DnsTransport? transport, DnssecLookup? validator})
-      : validator = validator ?? DnssecValidator(transport ?? const NativeDnsTransport());
+    : validator =
+          validator ?? DnssecValidator(transport ?? const NativeDnsTransport());
 
   /// Validates on a long-lived background isolate (see [IsolateValidator]).
   /// [transport] is copied to that isolate. Call [close] when done.
@@ -58,28 +59,45 @@ class TlsaResolver {
   /// (punycode) form, such as `xn--bcher-kva.example` for `bücher.example`.
   /// Looked up as raw UTF-8 it would not exist, and DANE would quietly not
   /// apply, so other text throws an [ArgumentError].
-  Future<TlsaResult> lookup(String host,
-      {required int port, String protocol = 'tcp', bool followCname = true}) async {
+  Future<TlsaResult> lookup(
+    String host, {
+    required int port,
+    String protocol = 'tcp',
+    bool followCname = true,
+  }) async {
     if (port < 0 || port > 65535) throw ArgumentError.value(port, 'port');
     if (host.codeUnits.any((c) => c > 0x7f)) {
-      throw ArgumentError.value(host, 'host', 'Not ASCII; pass the A-label (xn--) form');
+      throw ArgumentError.value(
+        host,
+        'host',
+        'Not ASCII; pass the A-label (xn--) form',
+      );
     }
     if (protocol.codeUnits.any((c) => c > 0x7f)) {
       throw ArgumentError.value(protocol, 'protocol', 'Not ASCII');
     }
     final hostName = DnsName.parse(host);
-    DnsName owner(DnsName base) => base.prependString('_$protocol').prependString('_$port');
+    DnsName owner(DnsName base) =>
+        base.prependString('_$protocol').prependString('_$port');
     if (!followCname) return lookupName(owner(hostName));
 
     final address = await validator.resolve(hostName, RRType.a);
-    if (address.status == SecurityStatus.bogus || address.status == SecurityStatus.indeterminate) {
-      return TlsaResult(ValidatedAnswer(
-          name: owner(hostName), type: RRType.tlsa, status: address.status,
-          reason: 'Address lookup for $hostName failed: ${address.reason}', error: address.error));
+    if (address.status == SecurityStatus.bogus ||
+        address.status == SecurityStatus.indeterminate) {
+      return TlsaResult(
+        ValidatedAnswer(
+          name: owner(hostName),
+          type: RRType.tlsa,
+          status: address.status,
+          reason: 'Address lookup for $hostName failed: ${address.reason}',
+          error: address.error,
+        ),
+      );
     }
     if (address.status == SecurityStatus.secure && address.aliases.isNotEmpty) {
       final expanded = await lookupName(owner(address.canonicalName));
-      if (expanded.isFailure || (expanded.isSecure && expanded.records.isNotEmpty)) {
+      if (expanded.isFailure ||
+          (expanded.isSecure && expanded.records.isNotEmpty)) {
         return expanded;
       }
     }

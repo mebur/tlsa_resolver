@@ -31,6 +31,8 @@ jobs:
         with:
           channel: stable
       - run: flutter pub get
+      # pub.dev takes points off for unformatted files.
+      - run: dart format --output=none --set-exit-if-changed .
       - run: dart analyze lib test tool hook
       - run: flutter test --coverage -x network
         env:

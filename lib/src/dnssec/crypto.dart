@@ -39,11 +39,11 @@ abstract final class DigestType {
 }
 
 Uint8List? _digest(int digestType, List<int> data) => switch (digestType) {
-      DigestType.sha1 => Uint8List.fromList(hash.sha1.convert(data).bytes),
-      DigestType.sha256 => Uint8List.fromList(hash.sha256.convert(data).bytes),
-      DigestType.sha384 => Uint8List.fromList(hash.sha384.convert(data).bytes),
-      _ => null,
-    };
+  DigestType.sha1 => Uint8List.fromList(hash.sha1.convert(data).bytes),
+  DigestType.sha256 => Uint8List.fromList(hash.sha256.convert(data).bytes),
+  DigestType.sha384 => Uint8List.fromList(hash.sha384.convert(data).bytes),
+  _ => null,
+};
 
 bool bytesEqual(List<int> a, List<int> b) {
   if (a.length != b.length) return false;
@@ -67,25 +67,57 @@ bool dsMatchesKey(Ds ds, Dnskey key, DnsName owner) {
 /// Verifies [signature] over [data] with a DNSKEY public key in DNS wire
 /// format. Returns false for malformed keys or signatures and for
 /// unsupported algorithms.
-bool verifySignature(int algorithm, Uint8List publicKey, Uint8List data,
-    Uint8List signature) {
+bool verifySignature(
+  int algorithm,
+  Uint8List publicKey,
+  Uint8List data,
+  Uint8List signature,
+) {
   try {
     return switch (algorithm) {
-      DnssecAlgorithm.rsaSha1 || DnssecAlgorithm.rsaSha1Nsec3Sha1 =>
-        _rsa(SHA1Digest(), '06052b0e03021a', publicKey, data, signature),
-      DnssecAlgorithm.rsaSha256 =>
-        _rsa(SHA256Digest(), '0609608648016503040201', publicKey, data, signature),
-      DnssecAlgorithm.rsaSha512 =>
-        _rsa(SHA512Digest(), '0609608648016503040203', publicKey, data, signature),
-      DnssecAlgorithm.ecdsaP256Sha256 =>
-        _ecdsa(ECCurve_secp256r1(), SHA256Digest(), 32, publicKey, data, signature),
-      DnssecAlgorithm.ecdsaP384Sha384 =>
-        _ecdsa(ECCurve_secp384r1(), SHA384Digest(), 48, publicKey, data, signature),
-      DnssecAlgorithm.ed25519 => publicKey.length == 32 &&
-          signature.length == 64 &&
-          !_ed25519SmallOrder(publicKey) &&
-          !_ed25519SmallOrder(signature) &&
-          ed25519.verify(ed25519.PublicKey(publicKey), data, signature),
+      DnssecAlgorithm.rsaSha1 || DnssecAlgorithm.rsaSha1Nsec3Sha1 => _rsa(
+        SHA1Digest(),
+        '06052b0e03021a',
+        publicKey,
+        data,
+        signature,
+      ),
+      DnssecAlgorithm.rsaSha256 => _rsa(
+        SHA256Digest(),
+        '0609608648016503040201',
+        publicKey,
+        data,
+        signature,
+      ),
+      DnssecAlgorithm.rsaSha512 => _rsa(
+        SHA512Digest(),
+        '0609608648016503040203',
+        publicKey,
+        data,
+        signature,
+      ),
+      DnssecAlgorithm.ecdsaP256Sha256 => _ecdsa(
+        ECCurve_secp256r1(),
+        SHA256Digest(),
+        32,
+        publicKey,
+        data,
+        signature,
+      ),
+      DnssecAlgorithm.ecdsaP384Sha384 => _ecdsa(
+        ECCurve_secp384r1(),
+        SHA384Digest(),
+        48,
+        publicKey,
+        data,
+        signature,
+      ),
+      DnssecAlgorithm.ed25519 =>
+        publicKey.length == 32 &&
+            signature.length == 64 &&
+            !_ed25519SmallOrder(publicKey) &&
+            !_ed25519SmallOrder(signature) &&
+            ed25519.verify(ed25519.PublicKey(publicKey), data, signature),
       _ => false,
     };
   } catch (_) {
@@ -110,7 +142,10 @@ final _ed25519SmallOrderPoints = [
     'edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f', // p, i.e. 0
     'eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f', // p + 1, i.e. 1
   ])
-    [for (var i = 0; i < 64; i += 2) int.parse(hex.substring(i, i + 2), radix: 16)],
+    [
+      for (var i = 0; i < 64; i += 2)
+        int.parse(hex.substring(i, i + 2), radix: 16),
+    ],
 ];
 
 /// Whether the point encoded in the first 32 bytes of [bytes] (a public key,
@@ -139,8 +174,13 @@ const _maxRsaExponentBytes = 8;
 
 /// RSA/SHA-x PKCS#1 v1.5 with the RFC 3110 key format: exponent length (one
 /// byte, or zero followed by two bytes), exponent, modulus.
-bool _rsa(Digest digest, String digestInfo, Uint8List key, Uint8List data,
-    Uint8List signature) {
+bool _rsa(
+  Digest digest,
+  String digestInfo,
+  Uint8List key,
+  Uint8List data,
+  Uint8List signature,
+) {
   if (key.isEmpty) return false;
   var pos = 1;
   var expLength = key[0];
@@ -149,22 +189,34 @@ bool _rsa(Digest digest, String digestInfo, Uint8List key, Uint8List data,
     expLength = (key[1] << 8) | key[2];
     pos = 3;
   }
-  if (expLength == 0 || expLength > _maxRsaExponentBytes || pos + expLength >= key.length) {
+  if (expLength == 0 ||
+      expLength > _maxRsaExponentBytes ||
+      pos + expLength >= key.length) {
     return false;
   }
   final exponent = _unsigned(key.sublist(pos, pos + expLength));
   final modulus = _unsigned(key.sublist(pos + expLength));
-  if (modulus.bitLength > _maxRsaModulusBits || modulus.bitLength < _minRsaModulusBits) {
+  if (modulus.bitLength > _maxRsaModulusBits ||
+      modulus.bitLength < _minRsaModulusBits) {
     return false;
   }
   final signer = RSASigner(digest, digestInfo)
-    ..init(false, PublicKeyParameter<RSAPublicKey>(RSAPublicKey(modulus, exponent)));
+    ..init(
+      false,
+      PublicKeyParameter<RSAPublicKey>(RSAPublicKey(modulus, exponent)),
+    );
   return signer.verifySignature(data, RSASignature(signature));
 }
 
 /// ECDSA (RFC 6605): key is X || Y, signature is r || s.
-bool _ecdsa(ECDomainParameters curve, Digest digest, int size, Uint8List key,
-    Uint8List data, Uint8List signature) {
+bool _ecdsa(
+  ECDomainParameters curve,
+  Digest digest,
+  int size,
+  Uint8List key,
+  Uint8List data,
+  Uint8List signature,
+) {
   if (key.length != size * 2 || signature.length != size * 2) return false;
   final x = _unsigned(key.sublist(0, size)), y = _unsigned(key.sublist(size));
   if (!_onCurve(curve, x, y)) return false;
@@ -172,9 +224,12 @@ bool _ecdsa(ECDomainParameters curve, Digest digest, int size, Uint8List key,
   final signer = ECDSASigner(digest)
     ..init(false, PublicKeyParameter<ECPublicKey>(ECPublicKey(point, curve)));
   return signer.verifySignature(
-      data,
-      ECSignature(_unsigned(signature.sublist(0, size)),
-          _unsigned(signature.sublist(size))));
+    data,
+    ECSignature(
+      _unsigned(signature.sublist(0, size)),
+      _unsigned(signature.sublist(size)),
+    ),
+  );
 }
 
 /// Whether (x, y) is a point of [curve]: y² = x³ + ax + b (mod p). The

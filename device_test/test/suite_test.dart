@@ -14,7 +14,10 @@ void main() {
       final results = [for (final c in testCases) await runCase(resolver, c)];
       // ignore: avoid_print
       print(formatReport(option.label, results));
-      expect(results.where((r) => !r.passed).map((r) => r.testCase.title), isEmpty);
+      expect(
+        results.where((r) => !r.passed).map((r) => r.testCase.title),
+        isEmpty,
+      );
     }, timeout: const Timeout(Duration(minutes: 3)));
   }
 
@@ -25,7 +28,10 @@ void main() {
       final resolver = TlsaResolver.inBackground(transport: option.create());
       addTearDown(resolver.close);
       final results = [for (final c in testCases) await runCase(resolver, c)];
-      expect(results.where((r) => !r.passed).map((r) => r.testCase.title), isEmpty);
+      expect(
+        results.where((r) => !r.passed).map((r) => r.testCase.title),
+        isEmpty,
+      );
     }, timeout: const Timeout(Duration(minutes: 3)));
   }
 }

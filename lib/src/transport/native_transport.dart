@@ -7,9 +7,15 @@ import 'package:ffi/ffi.dart';
 import 'transport.dart';
 
 @Native<Int32 Function(Pointer<Uint8>, Int32, Pointer<Uint8>, Int32, Int32)>(
-    symbol: 'tlsa_resolver_send')
-external int _send(Pointer<Uint8> query, int queryLength, Pointer<Uint8> answer,
-    int answerCapacity, int timeoutMs);
+  symbol: 'tlsa_resolver_send',
+)
+external int _send(
+  Pointer<Uint8> query,
+  int queryLength,
+  Pointer<Uint8> answer,
+  int answerCapacity,
+  int timeoutMs,
+);
 
 const _errors = {
   1: 'no system resolver API on this platform (Android needs API 29+)',
@@ -38,7 +44,9 @@ class NativeDnsTransport implements DnsTransport {
   @override
   Future<Uint8List> send(Uint8List query) async {
     final timeoutMs = timeout.inMilliseconds;
-    final (length, answer) = await Isolate.run(() => _sendBlocking(query, timeoutMs));
+    final (length, answer) = await Isolate.run(
+      () => _sendBlocking(query, timeoutMs),
+    );
     if (length < 0) {
       throw DnsTransportException(_errors[-length] ?? 'native error $length');
     }

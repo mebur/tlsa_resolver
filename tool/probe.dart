@@ -29,8 +29,10 @@ Future<void> main(List<String> args) async {
   for (final name in names) {
     final sw = Stopwatch()..start();
     final result = await resolver.lookupName(DnsName.parse(name));
-    print('$name: ${result.status.name} (${sw.elapsedMilliseconds} ms)'
-        '${result.reason == null ? '' : ' - ${result.reason}'}');
+    print(
+      '$name: ${result.status.name} (${sw.elapsedMilliseconds} ms)'
+      '${result.reason == null ? '' : ' - ${result.reason}'}',
+    );
     for (final r in result.records) {
       print('    $r');
     }
