@@ -1,3 +1,31 @@
+## 0.2.3
+
+Security fixes, for all earlier versions. Upgrading is recommended.
+
+* In a zone signed with NSEC that has a wildcard, the wildcard's own NSEC
+  record could be presented under another name and still verify, so a
+  resolver or network attacker could have existing records, TLSA included,
+  reported as securely absent. NSEC and NSEC3 records whose signature was
+  made for a wildcard no longer count under other names.
+* In such a zone, a wildcard without a DS record was accepted as proof that
+  a name is an unsigned delegation, so forged data could be reported as
+  `insecure` instead of `bogus`. Only an NSEC at the name itself proves that
+  now.
+* **Changed:** `DaneVerifier.verify` returns `DaneOutcome.needsChainCheck`
+  instead of `verified` when a PKIX-TA(0) record matches a certificate
+  after the leaf. Any server with a certificate from another trusted CA
+  could append the expected CA's certificate and be verified.
+* NXDOMAIN for a name that exists only because of names below it (an empty
+  non-terminal) in an NSEC zone is now reported as no data, not as a name
+  that does not exist.
+* An exception other than `DnsTransportException` from a transport is now a
+  network error. Before, one during a key lookup was cached, so that later
+  lookups kept failing, and was also reported as an uncaught error.
+* `DohTransport`: the connection is closed when a query times out or gets
+  an unusable answer. A server could go on sending after that. Redirects
+  are no longer followed.
+* Names in DNS messages are refused as soon as they are over 255 bytes.
+
 ## 0.2.2
 
 * `DirectDnsTransport`: a TCP connection reset by the resolver is now

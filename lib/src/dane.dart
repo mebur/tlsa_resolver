@@ -19,12 +19,14 @@ enum DaneOutcome {
   /// A usable record matched and its usage's conditions hold.
   verified,
 
-  /// A DANE-TA(2) record matched [DaneMatch.certificateIndex], but that
-  /// alone proves nothing: trust anchor certificates are public, and anyone
+  /// A DANE-TA(2) or PKIX-TA(0) record matched [DaneMatch.certificateIndex],
+  /// but that alone proves nothing: CA certificates are public, and anyone
   /// can send one after a leaf of their own. Accept the connection only
   /// after checking that the leaf chains up to the matched certificate and
-  /// that the leaf's name matches the service (RFC 7671 §5.2). This library
-  /// does not build or verify X.509 paths.
+  /// that the leaf's name matches the service (RFC 7671 §5.2). For PKIX-TA,
+  /// ordinary validation has passed, but perhaps through another CA: the
+  /// matched certificate must be in the path that was validated. This
+  /// library does not build or verify X.509 paths.
   needsChainCheck,
 
   /// DANE applies but no usable record matched: reject the connection.
@@ -67,7 +69,9 @@ abstract final class DaneVerifier {
   ///
   /// [pkixValidated] says whether the chain passed ordinary PKIX validation,
   /// including the host name check; PKIX-TA(0) and PKIX-EE(1) records only
-  /// count when it did.
+  /// count when it did. It says nothing about which certificates validation
+  /// used, so a PKIX-TA record that matches a certificate after the leaf
+  /// gives [DaneOutcome.needsChainCheck].
   static DaneVerdict verify(
     TlsaResult result,
     List<Uint8List> chain, {
@@ -90,7 +94,7 @@ abstract final class DaneVerifier {
       );
     }
 
-    // Prefer DANE-EE, then DANE-TA, then the PKIX usages. A DANE-TA match
+    // Prefer DANE-EE, then DANE-TA, then the PKIX usages. A match on a CA
     // still needs the caller's checks, so a match that needs none wins.
     final ordered = [...records]
       ..sort((a, b) => _preference(a.usage) - _preference(b.usage));
@@ -99,16 +103,18 @@ abstract final class DaneVerifier {
       final needsPkix =
           record.usage == TlsaUsage.pkixTa || record.usage == TlsaUsage.pkixEe;
       if (needsPkix && !pkixValidated) continue;
-      if (record.usage == TlsaUsage.daneTa && anchor != null) continue;
       final leafOnly =
           record.usage == TlsaUsage.daneEe || record.usage == TlsaUsage.pkixEe;
       final candidates = leafOnly ? 1 : chain.length;
       for (var i = 0; i < candidates; i++) {
         if (!matches(record, chain[i])) continue;
-        if (record.usage != TlsaUsage.daneTa) {
+        // The server proved it holds the leaf's key, but the rest of the
+        // chain is only what it chose to send.
+        final verified = record.usage != TlsaUsage.daneTa && i == 0;
+        if (verified) {
           return DaneVerdict(DaneOutcome.verified, match: DaneMatch(record, i));
         }
-        anchor = DaneMatch(record, i);
+        anchor ??= DaneMatch(record, i);
         break;
       }
     }
@@ -117,7 +123,8 @@ abstract final class DaneVerifier {
         DaneOutcome.needsChainCheck,
         match: anchor,
         reason:
-            'DANE-TA matched certificate ${anchor.certificateIndex}; '
+            '${anchor.record.usage == TlsaUsage.pkixTa ? 'PKIX-TA' : 'DANE-TA'} '
+            'matched certificate ${anchor.certificateIndex}; '
             'the leaf must chain to it and match the service name',
       );
     }

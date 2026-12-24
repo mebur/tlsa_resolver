@@ -43,11 +43,12 @@ jobs:
       - run: dart run tool/coverage.dart
 
   mutants:
-    # Plants each of ~30 bugs in the security checks and expects the tests
-    # to catch every one (tool/mutants.dart). Weekly, as it takes minutes.
+    # Plants each of ~40 bugs in the security checks and expects the tests
+    # to catch every one (tool/mutants.dart). Weekly, as each takes about a
+    # minute here.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

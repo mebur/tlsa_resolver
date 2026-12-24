@@ -53,11 +53,28 @@ DnsName _nsecClosestEncloser(Nsec nsec, DnsName name, DnsName zone) {
 bool _typeAbsent(TypeBitmap types, int type) =>
     !types.contains(type) && !types.contains(RRType.cname);
 
+/// Whether an NSEC that covers [name] also shows that names below it exist:
+/// [name] is then an empty non-terminal, which exists but has no records
+/// (RFC 4592 §2.2.2).
+bool _isEmptyNonTerminal(Nsec cover, DnsName name) =>
+    cover.next.isStrictSubdomainOf(name);
+
+/// Whether [nsecs] show that [name] exists only because of names below it.
+bool nsecShowsEmptyNonTerminal(DnsName name, List<Nsec> nsecs) {
+  final cover = _coveringNsec(nsecs, name);
+  return cover != null && _isEmptyNonTerminal(cover, name);
+}
+
 Proof nsecProveNxDomain(DnsName name, List<Nsec> nsecs, DnsName zone) {
   final cover = _coveringNsec(nsecs, name);
-  if (cover == null) return Proof.failed;
+  if (cover == null || _isEmptyNonTerminal(cover, name)) return Proof.failed;
   final wildcard = _wildcardAt(_nsecClosestEncloser(cover, name, zone));
-  return _coveringNsec(nsecs, wildcard) != null ? Proof.proven : Proof.failed;
+  final wildcardCover = _coveringNsec(nsecs, wildcard);
+  if (wildcardCover == null) return Proof.failed;
+  // A wildcard that is itself an empty non-terminal exists, so the answer
+  // should have been NODATA.
+  if (_isEmptyNonTerminal(wildcardCover, wildcard)) return Proof.failed;
+  return Proof.proven;
 }
 
 Proof nsecProveNoData(DnsName name, int type, List<Nsec> nsecs, DnsName zone) {
@@ -72,12 +89,13 @@ Proof nsecProveNoData(DnsName name, int type, List<Nsec> nsecs, DnsName zone) {
     return nsec.types.isDelegation ? Proof.failed : Proof.proven;
   }
 
+  // Only an NSEC at the name itself shows a delegation without DS. One that
+  // covers the name, or belongs to a wildcard, says there is no zone cut.
+  if (type == RRType.ds) return Proof.failed;
   final cover = _coveringNsec(nsecs, name);
   if (cover == null) return Proof.failed;
-  // Empty non-terminal: the name exists only because something below it does.
-  if (type != RRType.ds && cover.next.isStrictSubdomainOf(name)) {
-    return Proof.proven;
-  }
+  // The name exists only because something below it does.
+  if (_isEmptyNonTerminal(cover, name)) return Proof.proven;
   // Wildcard NODATA: the name is synthesised from *.CE, which lacks the type.
   final wildcard = _wildcardAt(_nsecClosestEncloser(cover, name, zone));
   for (final nsec in nsecs) {

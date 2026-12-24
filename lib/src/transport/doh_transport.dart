@@ -56,9 +56,11 @@ class DohTransport implements DnsTransport {
 
   @override
   Future<Uint8List> send(Uint8List query) async {
+    final exchange = _Exchange();
     try {
-      return await _send(query).timeout(timeout);
+      return await _send(query, exchange).timeout(timeout);
     } on TimeoutException {
+      exchange.abort();
       throw DnsTransportException(
         'No DoH answer from ${endpoint.host} within ${timeout.inSeconds} s',
       );
@@ -77,8 +79,12 @@ class DohTransport implements DnsTransport {
     }
   }
 
-  Future<Uint8List> _send(Uint8List query) async {
+  Future<Uint8List> _send(Uint8List query, _Exchange exchange) async {
     final request = await _client.postUrl(endpoint);
+    exchange.opened(request);
+    // A redirected POST would lose the query, and dart:io would read all of
+    // the redirect's body first.
+    request.followRedirects = false;
     request.headers
       ..contentType = ContentType.parse(_mediaType)
       ..set(HttpHeaders.acceptHeader, _mediaType);
@@ -86,27 +92,24 @@ class DohTransport implements DnsTransport {
     request.add(query);
     final response = await request.close();
     if (response.statusCode != HttpStatus.ok) {
-      await response.drain<void>();
+      exchange.discard(response);
       throw DnsTransportException(
         'DoH server ${endpoint.host} answered HTTP ${response.statusCode}',
       );
     }
     if (response.headers.contentType?.mimeType != _mediaType) {
-      await response.drain<void>();
+      exchange.discard(response);
       throw DnsTransportException(
         'DoH server ${endpoint.host} answered ${response.headers.contentType} instead of $_mediaType',
       );
     }
-    final body = BytesBuilder(copy: false);
-    await for (final chunk in response) {
-      body.add(chunk);
-      if (body.length > _maxResponseBytes) {
-        throw DnsTransportException(
-          'DoH answer from ${endpoint.host} is over $_maxResponseBytes bytes',
-        );
-      }
+    final body = await exchange.read(response, _maxResponseBytes);
+    if (body == null) {
+      throw DnsTransportException(
+        'DoH answer from ${endpoint.host} is over $_maxResponseBytes bytes',
+      );
     }
-    return body.takeBytes();
+    return body;
   }
 
   /// Closes this isolate's HTTP client and its connection. The next query
@@ -114,5 +117,48 @@ class DohTransport implements DnsTransport {
   void close() {
     _clients[this]?.close(force: true);
     _clients[this] = null;
+  }
+}
+
+/// One request and its response, so that a timeout can end them. Without
+/// that, a server could go on sending after the query was given up.
+class _Exchange {
+  HttpClientRequest? _request;
+  StreamSubscription<List<int>>? _body;
+  bool _aborted = false;
+
+  void opened(HttpClientRequest request) {
+    _request = request;
+    if (_aborted) request.abort();
+  }
+
+  /// Closes the connection, whatever the exchange is waiting for.
+  void abort() {
+    _aborted = true;
+    _request?.abort(); // Does nothing once the response has started.
+    _body?.cancel().ignore();
+  }
+
+  /// Closes the connection without reading the body of [response].
+  void discard(HttpClientResponse response) =>
+      response.listen(null, onError: (_) {}).cancel().ignore();
+
+  /// The body of [response], or null if it is over [limit] bytes. Never
+  /// completes after [abort].
+  Future<Uint8List?> read(HttpClientResponse response, int limit) {
+    final result = Completer<Uint8List?>();
+    final bytes = BytesBuilder(copy: false);
+    final body = _body = response.listen(null, cancelOnError: true);
+    body
+      ..onData((chunk) {
+        bytes.add(chunk);
+        if (bytes.length <= limit) return;
+        body.cancel().ignore();
+        result.complete(null);
+      })
+      ..onError(result.completeError)
+      ..onDone(() => result.complete(bytes.takeBytes()));
+    if (_aborted) abort();
+    return result.future;
   }
 }
