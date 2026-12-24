@@ -10,7 +10,7 @@
 import 'dart:io';
 
 /// Line coverage the validation code must keep, in percent.
-const _floor = 95.0;
+const _floor = 98.0;
 
 /// The code held to [_floor]: validation, wire parsing and DANE matching.
 bool _core(String file) =>

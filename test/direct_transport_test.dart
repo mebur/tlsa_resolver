@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:async' as async show Zone; // fake_dns.dart has a Zone too
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -165,6 +166,164 @@ void main() {
           );
         }
       },
+    );
+  });
+
+  test('an address that cannot be sent to is a transport error', () async {
+    // Sending to the broadcast address needs a permission the socket lacks,
+    // so nothing leaves the machine.
+    final transport = DirectDnsTransport(
+      InternetAddress('255.255.255.255'),
+      timeout: const Duration(seconds: 1),
+    );
+    await expectLater(
+      transport.send(query),
+      throwsA(
+        isA<DnsTransportException>().having(
+          (e) => '$e',
+          'text',
+          startsWith('DnsTransportException: UDP socket error'),
+        ),
+      ),
+    );
+  });
+
+  test('a connection that opens after the deadline is closed', () async {
+    final server = _LocalResolver(
+      (q) => _answer(q, truncated: true, records: 0),
+      (q) => Uint8List(0),
+    );
+    final port = await server.start();
+    addTearDown(server.stop);
+    final late = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(late.close);
+    final received = late.first.then((client) => client.toList());
+    var connected = false;
+    final outside = async.Zone.current; // where Socket.connect is the real one
+
+    await IOOverrides.runZoned(
+      () => expectLater(
+        DirectDnsTransport(
+          InternetAddress.loopbackIPv4,
+          port: port,
+          timeout: const Duration(milliseconds: 200),
+        ).send(query),
+        throwsA(
+          isA<DnsTransportException>().having(
+            (e) => e.message,
+            'message',
+            contains('No TCP answer'),
+          ),
+        ),
+      ),
+      // Ignores the timeout it is given, and takes longer.
+      socketConnect:
+          (host, port, {sourceAddress, sourcePort = 0, timeout}) async {
+            await Future<void>.delayed(const Duration(milliseconds: 500));
+            connected = true;
+            return outside.run(
+              () => Socket.connect(InternetAddress.loopbackIPv4, late.port),
+            );
+          },
+    );
+    expect(connected, isFalse);
+    // The stream only ends when the transport closes its side.
+    expect(await received.timeout(const Duration(seconds: 5)), isEmpty);
+    expect(connected, isTrue);
+  });
+
+  for (final error in [
+    const SocketException('refused'),
+    const OSError('refused', 61), // seen on Linux
+  ]) {
+    test('a TCP ${error.runtimeType} is a transport error', () async {
+      final server = _LocalResolver(
+        (q) => _answer(q, truncated: true, records: 0),
+        (q) => Uint8List(0),
+      );
+      final port = await server.start();
+      addTearDown(server.stop);
+      await IOOverrides.runZoned(
+        () => expectLater(
+          DirectDnsTransport(
+            InternetAddress.loopbackIPv4,
+            port: port,
+          ).send(query),
+          throwsA(
+            isA<DnsTransportException>().having(
+              (e) => e.message,
+              'message',
+              'refused',
+            ),
+          ),
+        ),
+        socketConnect: (
+          host,
+          port, {
+          sourceAddress,
+          sourcePort = 0,
+          timeout,
+        }) async => throw error,
+      );
+    });
+  }
+
+  test('a resolver that never answers runs into the timeout', () async {
+    final silent = await RawDatagramSocket.bind(
+      InternetAddress.loopbackIPv4,
+      0,
+    );
+    addTearDown(silent.close);
+    await expectLater(
+      DirectDnsTransport(
+        InternetAddress.loopbackIPv4,
+        port: silent.port,
+        timeout: const Duration(milliseconds: 100),
+      ).send(query),
+      throwsA(
+        isA<DnsTransportException>().having(
+          (e) => e.message,
+          'message',
+          contains('No UDP answer'),
+        ),
+      ),
+    );
+  });
+
+  test('a resolver with an IPv6 address', () async {
+    final RawDatagramSocket server;
+    try {
+      server = await RawDatagramSocket.bind(InternetAddress.loopbackIPv6, 0);
+    } on SocketException {
+      markTestSkipped('no IPv6 on this machine');
+      return;
+    }
+    addTearDown(server.close);
+    server.listen((event) {
+      if (event != RawSocketEvent.read) return;
+      final d = server.receive();
+      if (d != null) {
+        server.send(_answer(d.data, truncated: false), d.address, d.port);
+      }
+    });
+    final answer = await DirectDnsTransport(
+      InternetAddress.loopbackIPv6,
+      port: server.port,
+    ).send(query);
+    expect(DnsMessage.parse(answer).answers, hasLength(1));
+  });
+
+  test('the system resolver call reports errors', () async {
+    // The native code refuses a zero timeout before it sends anything.
+    await expectLater(
+      const NativeDnsTransport(timeout: Duration.zero).send(query),
+      throwsA(
+        isA<DnsTransportException>().having(
+          (e) => e.message,
+          'message',
+          contains('invalid arguments'),
+        ),
+      ),
     );
   });
 

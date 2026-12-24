@@ -51,6 +51,17 @@ void main() {
       );
     });
 
+    test('escapes bytes that do not print', () {
+      const text = r'a\.b\\c\007\255.example.';
+      final name = DnsName.parse(text);
+      expect(name.labels.first, [0x61, 0x2e, 0x62, 0x5c, 0x63, 7, 255]);
+      expect('$name', text);
+    });
+
+    test('rejects a trailing backslash', () {
+      expect(() => DnsName.parse(r'example.test\'), throwsFormatException);
+    });
+
     test('rejects oversize labels', () {
       expect(() => DnsName.parse('${'a' * 64}.example'), throwsFormatException);
     });
@@ -152,7 +163,41 @@ void main() {
     });
   });
 
+  test('records and types print readably', () {
+    final record = ResourceRecord(
+      DnsName.parse('example.test.'),
+      65280,
+      DnsClass.internet,
+      60,
+      Uint8List(3),
+    );
+    expect('$record', 'example.test. 60 TYPE65280 (3 bytes)');
+    expect(RRType.name(RRType.tlsa), 'TLSA');
+  });
+
+  test('names inside RDATA are signed in lower case (RFC 4034 §6.2)', () {
+    ResourceRecord mx(String host) => ResourceRecord(
+      DnsName.parse('example.test.'),
+      RRType.mx,
+      DnsClass.internet,
+      60,
+      Uint8List.fromList([0x41, 0x42, ...DnsName.parse(host).toWire()]),
+    );
+    // The preference (here the letters AB) is not a name and stays as it is.
+    expect(
+      mx('MAIL.Example.TEST.').canonicalRdata,
+      mx('mail.example.test.').rdata,
+    );
+  });
+
   group('DNSSEC primitives', () {
+    test('byte strings sort before longer ones they start', () {
+      expect(compareBytes([1, 2], [1, 2, 0]), isNegative);
+      expect(compareBytes([1, 2, 0], [1, 2]), isPositive);
+      expect(compareBytes([1, 3], [1, 2, 0]), isPositive);
+      expect(compareBytes([1, 2], [1, 2]), 0);
+    });
+
     test('NSEC3 hash (RFC 5155 Appendix A)', () {
       final salt = _hex('aabbccdd');
       expect(

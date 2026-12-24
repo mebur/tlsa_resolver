@@ -1,3 +1,10 @@
+## Unreleased
+
+* `IsolateValidator`: when the function that builds the validator throws on
+  the background isolate, lookups now fail with its error. Before, they
+  never completed.
+* Tests: more malformed records, failing transports and limits.
+
 ## 0.2.3
 
 Security fixes, for all earlier versions. Upgrading is recommended.

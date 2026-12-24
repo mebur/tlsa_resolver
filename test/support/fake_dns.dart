@@ -95,9 +95,11 @@ class Zone {
   /// algorithm.
   ResourceRecord dsWith({int digestType = 2, int algorithm = 15}) {
     final data = [...apex.toCanonicalWire(), ...dnskey.rdata];
-    final digest = digestType == 1
-        ? sha1.convert(data).bytes
-        : sha256.convert(data).bytes;
+    final digest = switch (digestType) {
+      1 => sha1.convert(data).bytes,
+      4 => sha384.convert(data).bytes,
+      _ => sha256.convert(data).bytes,
+    };
     return rr(apex, RRType.ds, [
       ..._u16(keyTag),
       algorithm,

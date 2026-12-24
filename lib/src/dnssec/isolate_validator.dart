@@ -52,7 +52,11 @@ class IsolateValidator implements DnssecLookup {
     _closed = true;
     final worker = _worker;
     if (worker == null) return;
-    (await worker).send(_close);
+    try {
+      (await worker).send(_close);
+    } catch (_) {
+      // It never started, which its lookups were told; nothing to stop.
+    }
   }
 
   Future<SendPort> _start() {
@@ -76,7 +80,11 @@ class IsolateValidator implements DnssecLookup {
           _clearing = null;
         case [final error, final stack]:
           // An uncaught error took the isolate down; onExit follows.
-          _fail(RemoteError('$error', '$stack'));
+          final failure = RemoteError('$error', '$stack');
+          // Before the isolate was ready, it was building the validator that
+          // failed, and lookups are still waiting for it to start.
+          if (!ready.isCompleted) ready.completeError(failure);
+          _fail(failure);
         case null:
           // The isolate exited. Start a new one on the next lookup unless
           // closed.

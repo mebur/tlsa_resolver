@@ -246,6 +246,35 @@ void main() {
     );
   });
 
+  test('an empty chain is a mismatch', () {
+    final result = _secureResult([
+      TlsaRecord(3, 1, 1, Uint8List.fromList(_hex(_spkiSha256))),
+    ]);
+    final verdict = DaneVerifier.verify(result, []);
+    expect(verdict.outcome, DaneOutcome.mismatch);
+    expect('$verdict', 'DaneVerdict(mismatch, Empty certificate chain)');
+  });
+
+  test('a verdict prints the record and certificate that matched', () {
+    final result = _secureResult([
+      TlsaRecord(3, 1, 1, Uint8List.fromList(_hex(_spkiSha256))),
+    ]);
+    expect(
+      '${DaneVerifier.verify(result, [cert])}',
+      allOf(
+        startsWith('DaneVerdict(verified, 3 1 1 '),
+        endsWith(' on certificate 0)'),
+      ),
+    );
+  });
+
+  test('no record can be made with an unknown matching type', () {
+    expect(
+      () => DaneVerifier.recordFor(cert, matchingType: 3),
+      throwsArgumentError,
+    );
+  });
+
   test('rejects malformed DER', () {
     expect(
       () => DaneVerifier.subjectPublicKeyInfo(

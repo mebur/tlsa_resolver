@@ -47,6 +47,60 @@ void main() {
     );
   });
 
+  test('RSASHA1 (RFC 3110), signed by openssl', () {
+    final modulus = _hex(
+      'b63694d93b3de3f48c29ddd6aac9e14f338bf22241ef5297d2bc842371fafb82'
+      'f4bdfe42b7d07dd70c6c2a58eeaff915a72e8006587e73d7f4d4e1050b76a559'
+      '538da25dc8eec63de51edef9c478e8e84fb8a2fd025bc2068169f4a0a3ec43ba'
+      'e60fdabe61fdbe84e2c47c4f5dc6ddc8497ba6c2702b1f627a09dae159ef0297',
+    );
+    final signature = base64.decode(
+      'iUf7IVE1ObX9zxOX0QxooBaLn2B5APnpBDXt14c5CpGNdNBpEbD8bhq2CAvBIAA/'
+      'KfgEUxDRUEHJJ1O3pnaoSATDYwtlNdnnsL4XSu37XDE6JQCCovZLCbl/fREYyykR'
+      'Q906pvWR/W6Xsd+3F8eRp2O1NTYG4vhLxtYc2hJP5SE=',
+    );
+    final message = utf8.encode('tlsa_resolver');
+    final key = Uint8List.fromList([3, 1, 0, 1, ...modulus]);
+    for (final algorithm in [
+      DnssecAlgorithm.rsaSha1,
+      DnssecAlgorithm.rsaSha1Nsec3Sha1,
+    ]) {
+      expect(verifySignature(algorithm, key, message, signature), isTrue);
+    }
+    expect(
+      verifySignature(DnssecAlgorithm.rsaSha256, key, message, signature),
+      isFalse,
+    );
+    expect(
+      verifySignature(
+        DnssecAlgorithm.rsaSha1,
+        key,
+        utf8.encode('tlsa_resolves'),
+        signature,
+      ),
+      isFalse,
+    );
+    // The three-byte form of the exponent length.
+    expect(
+      verifySignature(
+        DnssecAlgorithm.rsaSha1,
+        Uint8List.fromList([0, 0, ...key]),
+        message,
+        signature,
+      ),
+      isTrue,
+    );
+    expect(
+      verifySignature(
+        DnssecAlgorithm.rsaSha1,
+        Uint8List.fromList([0, 0]),
+        message,
+        signature,
+      ),
+      isFalse,
+    );
+  });
+
   group('RSA PKCS#1 v1.5', () {
     for (final (file, algorithm) in [
       ('rsa_signature_2048_sha256_test', DnssecAlgorithm.rsaSha256),

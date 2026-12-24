@@ -85,8 +85,8 @@ has **not been independently audited**. In its place:
 * A fourth fuzz test corrupts DNS messages and checks the parser below the
   validator: it throws only `FormatException`, and whatever it accepts
   re-encodes, with or without name compression, to the same message.
-* CI holds the validation code to at least 95% line coverage, and a weekly
-  job plants about 30 bugs, one at a time, in the checks that keep forged
+* CI holds the validation code to at least 98% line coverage, and a weekly
+  job plants about 40 bugs, one at a time, in the checks that keep forged
   data out (a skipped signature check, a denial accepted without its
   proof, a DANE-TA match reported as verified, ...) and fails unless the
   tests catch every one.

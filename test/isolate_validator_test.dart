@@ -110,6 +110,31 @@ void main() {
     );
   });
 
+  test('a validator that cannot be built fails the lookup', () async {
+    final v = IsolateValidator(() => throw StateError('no validator'));
+    addTearDown(v.close);
+    // Twice: a later lookup must not wait for the failed isolate either.
+    for (var i = 0; i < 2; i++) {
+      await expectLater(
+        v.resolve(n(name), RRType.tlsa).timeout(const Duration(seconds: 10)),
+        throwsA(
+          isA<RemoteError>().having(
+            (e) => e.toString(),
+            'message',
+            contains('no validator'),
+          ),
+        ),
+      );
+    }
+  });
+
+  test('a transport that cannot be sent to the isolate is an error', () async {
+    final v = background(_UnsendableTransport());
+    addTearDown(v.close);
+    await expectLater(v.resolve(n(name), RRType.tlsa), throwsArgumentError);
+    await v.clearCache(); // no isolate was left behind
+  });
+
   test('a new isolate is started after the old one dies', () async {
     final v = background(
       _KillingTransport(h.dns, n('_443._tcp.kill.example.test.')),
@@ -162,6 +187,14 @@ class _BusyTransport implements DnsTransport {
 class _ThrowingTransport implements DnsTransport {
   @override
   Future<Uint8List> send(Uint8List query) => throw StateError('transport bug');
+}
+
+/// Holds a port, which no other isolate can be given.
+class _UnsendableTransport implements DnsTransport {
+  final port = ReceivePort()..close();
+
+  @override
+  Future<Uint8List> send(Uint8List query) => throw UnimplementedError();
 }
 
 /// Kills its isolate when asked about [victim].
