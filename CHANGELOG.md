@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.3
 
 Security fixes, for all earlier versions. Upgrading is recommended.
 
