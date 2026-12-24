@@ -5,7 +5,8 @@ import 'wire/message.dart';
 
 /// TLSA certificate usage (RFC 6698 §2.1.1, names from RFC 7218).
 abstract final class TlsaUsage {
-  /// CA constraint: a CA in the PKIX-validated chain must match.
+  /// CA constraint: a CA in the PKIX-validated chain must match. Only the
+  /// caller knows that chain (see `DaneOutcome.needsChainCheck`).
   static const pkixTa = 0;
 
   /// Service certificate constraint: the PKIX-validated leaf must match.

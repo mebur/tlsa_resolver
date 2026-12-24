@@ -36,8 +36,8 @@ switch (verdict.outcome) {
   case DaneOutcome.verified:
     // accept
   case DaneOutcome.needsChainCheck:
-    // DANE-TA matched: accept only after checking that the leaf chains to
-    // chain[verdict.match!.certificateIndex] and its name matches.
+    // DANE-TA or PKIX-TA matched: accept only after checking that the leaf
+    // chains to chain[verdict.match!.certificateIndex] and its name matches.
   case DaneOutcome.notApplicable:
     // no DANE: ordinary certificate validation decides
   case DaneOutcome.mismatch:
@@ -111,8 +111,8 @@ Known limits:
   insecure answer for it. RFC 5155 accepts this risk. It cannot reach
   names that exist, since every ancestor of a real record does too, so it
   only matters for names answered from a wildcard.
-* DANE-TA (usage 2) matches come back as `DaneOutcome.needsChainCheck`, not
-  `verified`: building and checking the certificate path to the matched
+* DANE-TA (usage 2) and PKIX-TA (usage 0) matches on a CA certificate come
+  back as `DaneOutcome.needsChainCheck`, not `verified`: building and checking the certificate path to the matched
   anchor, and the name check, are up to the caller.
 * `lookup` takes ASCII host names only; pass internationalised names in
   their A-label (`xn--`) form.
@@ -254,6 +254,9 @@ takes an explicit owner name such as `_25._tcp.mail.example.com`.
   further checks (DANE-EE, or a PKIX usage with `pkixValidated`) is
   preferred when there is one.
 * **PKIX-TA (0) / PKIX-EE (1)** only count when `pkixValidated` is true.
+  A PKIX-TA match on a certificate after the leaf is also `needsChainCheck`:
+  ordinary validation may have used another CA, so check that the matched
+  certificate is in the path that was validated.
 * Records with unknown parameters or wrong digest lengths are ignored.
 
 `DaneVerifier.recordFor(certDer)` computes the record to publish (default

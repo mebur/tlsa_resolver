@@ -151,6 +151,36 @@ const _mutants = [
     'records.any((r) => r.iterations > maxNsec3Iterations)',
     'false',
   ),
+  _Mutant(
+    'lib/src/dnssec/validator.dart',
+    'wildcard NSEC accepted under another name',
+    'if (sig.labels != rr.name.rrsigLabelCount) continue;',
+    '',
+  ),
+  _Mutant(
+    'lib/src/dnssec/denial.dart',
+    'wildcard NODATA counts as an unsigned delegation',
+    'if (type == RRType.ds) return Proof.failed;',
+    '',
+  ),
+  _Mutant(
+    'lib/src/dnssec/validator.dart',
+    'empty non-terminal denied as NXDOMAIN',
+    'if (nx && nsecShowsEmptyNonTerminal(name, nsecs)) nx = false;',
+    '',
+  ),
+  _Mutant(
+    'lib/src/dnssec/denial.dart',
+    'NXDOMAIN despite an empty non-terminal wildcard',
+    'if (_isEmptyNonTerminal(wildcardCover, wildcard)) return Proof.failed;',
+    '',
+  ),
+  _Mutant(
+    'lib/src/dnssec/validator.dart',
+    'failed key fetch stays cached',
+    'onError: (Object _) => drop(),',
+    'onError: (Object _) {},',
+  ),
   // Crypto
   _Mutant(
     'lib/src/dnssec/crypto.dart',
@@ -193,12 +223,24 @@ const _mutants = [
     'if (target >= p || ++jumps > 64) {',
     'if (++jumps > 64) {',
   ),
+  _Mutant(
+    'lib/src/wire/message.dart',
+    'name length checked only at the end',
+    'if (length > 255) {',
+    'if (false) {',
+  ),
   // DANE
   _Mutant(
     'lib/src/dane.dart',
     'DANE-TA reported as verified',
     'DaneOutcome.needsChainCheck,',
     'DaneOutcome.verified,',
+  ),
+  _Mutant(
+    'lib/src/dane.dart',
+    'PKIX-TA verified by any certificate sent',
+    'record.usage != TlsaUsage.daneTa && i == 0;',
+    'record.usage != TlsaUsage.daneTa;',
   ),
   _Mutant(
     'lib/src/dane.dart',
@@ -236,6 +278,18 @@ const _mutants = [
     'lib/src/transport/direct_transport.dart',
     'TCP write errors left uncaught',
     's.done.ignore();',
+    '',
+  ),
+  _Mutant(
+    'lib/src/transport/doh_transport.dart',
+    'DoH connection left open after a timeout',
+    'exchange.abort();',
+    '',
+  ),
+  _Mutant(
+    'lib/src/transport/doh_transport.dart',
+    'DoH redirects followed',
+    'request.followRedirects = false;',
     '',
   ),
 ];

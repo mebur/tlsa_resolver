@@ -152,6 +152,72 @@ void main() {
     );
   });
 
+  test('a redirect is not followed', () async {
+    handler = (r) async {
+      r.response.headers.set('location', '/elsewhere');
+      await answer(r, status: 303);
+    };
+    final t = transport();
+    addTearDown(t.close);
+    await expectLater(
+      t.send(query),
+      throwsA(
+        isA<DnsTransportException>().having(
+          (e) => e.message,
+          'message',
+          contains('HTTP 303'),
+        ),
+      ),
+    );
+    expect(requests.map((r) => r.uri.path), ['/dns-query']);
+  });
+
+  // A server that keeps sending must be cut off, not only given up on.
+  for (final (what, status, type) in [
+    ('an error page', 503, 'text/html'),
+    ('a body of another type', 200, 'text/html'),
+    ('a redirect', 303, 'text/html'),
+    ('an answer sent a byte at a time', 200, 'application/dns-message'),
+  ]) {
+    test('the connection is closed on $what that never ends', () async {
+      final closed = Completer<void>();
+      final raw = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(raw.close);
+      raw.listen((socket) {
+        Timer? timer;
+        void end([Object? _]) {
+          timer?.cancel();
+          socket.destroy();
+          if (!closed.isCompleted) closed.complete();
+        }
+
+        socket.done.then(end, onError: end);
+        socket.listen(
+          (_) {
+            if (timer != null) return;
+            socket.write(
+              'HTTP/1.1 $status X\r\nContent-Type: $type\r\n'
+              'Location: /elsewhere\r\nContent-Length: 60000\r\n\r\n',
+            );
+            timer = Timer.periodic(
+              const Duration(milliseconds: 20),
+              (_) => socket.add([0]),
+            );
+          },
+          onError: end,
+          onDone: end,
+        );
+      });
+      final t = DohTransport(
+        Uri.http('127.0.0.1:${raw.port}', '/dns-query'),
+        timeout: const Duration(milliseconds: 300),
+      );
+      addTearDown(t.close);
+      await expectLater(t.send(query), throwsA(isA<DnsTransportException>()));
+      await closed.future.timeout(const Duration(seconds: 5));
+    });
+  }
+
   test('works from a background validator', () async {
     handler = (r) => answer(r);
     final resolver = TlsaResolver.inBackground(transport: transport());

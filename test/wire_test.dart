@@ -117,6 +117,26 @@ void main() {
       );
     });
 
+    test('stops reading a name once it is too long', () {
+      // 300 one-byte labels, then a byte that is no label: the name must be
+      // refused for its length, before the reader gets that far.
+      final message = Uint8List.fromList([
+        0, 0, 0x81, 0x80, 0, 1, 0, 0, 0, 0, 0, 0, //
+        for (var i = 0; i < 300; i++) ...[1, 0x61],
+        0x80,
+      ]);
+      expect(
+        () => DnsMessage.parse(message),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('longer than 255'),
+          ),
+        ),
+      );
+    });
+
     test('rejects compression pointers that point forward', () {
       // The question name points past itself, to a name after the question.
       // Only pointers to earlier names are allowed, which also rules out loops.

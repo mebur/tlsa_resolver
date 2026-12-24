@@ -316,6 +316,7 @@ class _Reader {
     var p = start;
     int? end;
     var jumps = 0;
+    var length = 1;
     while (true) {
       if (p >= bytes.length) throw const FormatException('Name past end');
       final len = bytes[p];
@@ -335,6 +336,12 @@ class _Reader {
       } else {
         if (p + 1 + len > bytes.length) {
           throw const FormatException('Label past end');
+        }
+        // Checked here and not only by DnsName: a pointer can lead to 64 KB
+        // of labels.
+        length += 1 + len;
+        if (length > 255) {
+          throw const FormatException('Name longer than 255 bytes');
         }
         labels.add(Uint8List.fromList(bytes.sublist(p + 1, p + 1 + len)));
         p += 1 + len;

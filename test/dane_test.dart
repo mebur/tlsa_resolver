@@ -175,6 +175,29 @@ void main() {
     );
   });
 
+  test('a CA appended after another leaf does not satisfy PKIX-TA', () {
+    // The leaf may have been validated through any CA, not this one.
+    final result = _secureResult([
+      TlsaRecord(0, 0, 1, Uint8List.fromList(_hex(_certSha256))),
+    ]);
+    expect(
+      DaneVerifier.verify(result, [other], pkixValidated: true).outcome,
+      DaneOutcome.mismatch,
+    );
+    expect(
+      DaneVerifier.verify(result, [other, cert]).outcome,
+      DaneOutcome.mismatch,
+    );
+    final verdict = DaneVerifier.verify(result, [
+      other,
+      cert,
+    ], pkixValidated: true);
+    expect(verdict.outcome, DaneOutcome.needsChainCheck);
+    expect(verdict.isVerified, isFalse);
+    expect(verdict.match!.certificateIndex, 1);
+    expect(verdict.reason, startsWith('PKIX-TA matched certificate 1'));
+  });
+
   test('records compare by value', () {
     final a = TlsaRecord(3, 1, 1, Uint8List.fromList(_hex(_spkiSha256)));
     final b = TlsaRecord(3, 1, 1, Uint8List.fromList(_hex(_spkiSha256)));

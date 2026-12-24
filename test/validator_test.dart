@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show OSError;
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -1935,6 +1936,187 @@ void main() {
       });
     });
   });
+
+  group('genuine records used for a false denial', () {
+    // example.test. has a wildcard; its NSEC is signed as *.example.test.
+    List<ResourceRecord> soa() => h.example.signed_([h.example.soa]);
+    List<ResourceRecord> wildcardNsec() => h.example.signed_([
+      h.example.nsec('*.example.test.', 'mail.example.test.', {RRType.a}),
+    ]);
+    // The same signed bytes under another owner name.
+    List<ResourceRecord> moved(List<ResourceRecord> records, String owner) => [
+      for (final r in records)
+        ResourceRecord(n(owner), r.type, r.cls, r.ttl, r.rdata),
+    ];
+
+    test(
+      'a wildcard\'s NSEC moved to an existing name denies nothing',
+      () async {
+        const name = '_443._tcp.www.example.test.';
+        h.dns.on(
+          name,
+          RRType.tlsa,
+          FakeResponse(authority: [...soa(), ...moved(wildcardNsec(), name)]),
+        );
+        final result = await h.resolver().lookupName(n(name));
+        expect(result.status, SecurityStatus.bogus);
+        expect(result.answer.error, ValidationError.nsecMissing);
+      },
+    );
+
+    test('a wildcard\'s NSEC in its own place still proves NODATA', () async {
+      const name = 'foo.example.test.';
+      h.dns.on(
+        name,
+        RRType.tlsa,
+        FakeResponse(authority: [...soa(), ...wildcardNsec()]),
+      );
+      final answer = await h.validator().resolve(n(name), RRType.tlsa);
+      expect(answer.status, SecurityStatus.secure, reason: answer.reason);
+      expect(answer.records, isEmpty);
+    });
+
+    // Forged, unsigned data below a zone cut that does not exist.
+    Future<void> expectNoZoneCut(
+      String zone,
+      List<ResourceRecord> denial,
+    ) async {
+      final name = '_443._tcp.$zone';
+      h.dns
+        ..on(name, RRType.tlsa, FakeResponse(answers: [tlsa(name)]))
+        ..on(name, RRType.soa, FakeResponse(authority: [Zone(zone).soa]))
+        ..on(zone, RRType.ds, FakeResponse(authority: [...soa(), ...denial]));
+      final result = await h.resolver().lookupName(n(name));
+      expect(result.status, SecurityStatus.bogus, reason: result.reason);
+    }
+
+    test(
+      'a wildcard without DS does not make a name an unsigned zone',
+      () => expectNoZoneCut('foo.example.test.', wildcardNsec()),
+    );
+
+    test(
+      'nor does it with an NSEC moved to cover an existing name',
+      () => expectNoZoneCut('www.example.test.', [
+        ...wildcardNsec(),
+        ...moved(wildcardNsec(), 'wwv.example.test.'),
+      ]),
+    );
+
+    test('NXDOMAIN for an empty non-terminal is NODATA', () async {
+      const name = '_tcp.www.example.test.';
+      h.dns.on(
+        name,
+        RRType.tlsa,
+        FakeResponse(
+          rcode: Rcode.nxDomain,
+          authority: [
+            ...soa(),
+            ...h.example.signed_([
+              h.example.nsec(
+                'www.example.test.',
+                '_443._tcp.www.example.test.',
+                {RRType.a},
+              ),
+            ]),
+          ],
+        ),
+      );
+      final answer = await h.validator().resolve(n(name), RRType.tlsa);
+      expect(answer.status, SecurityStatus.secure, reason: answer.reason);
+      expect(answer.nxDomain, isFalse);
+    });
+
+    test(
+      'NXDOMAIN is bogus when the wildcard is an empty non-terminal',
+      () async {
+        const name = 'foo.example.test.';
+        h.dns.on(
+          name,
+          RRType.tlsa,
+          FakeResponse(
+            rcode: Rcode.nxDomain,
+            authority: [
+              ...soa(),
+              ...h.example.signed_([
+                h.example.nsec('example.test.', 'a.*.example.test.', {
+                  RRType.soa,
+                  RRType.ns,
+                }),
+              ]),
+              ...h.example.signed_([
+                h.example.nsec('a.*.example.test.', 'mail.example.test.', {
+                  RRType.a,
+                }),
+              ]),
+            ],
+          ),
+        );
+        final answer = await h.validator().resolve(n(name), RRType.tlsa);
+        expect(answer.status, SecurityStatus.bogus);
+      },
+    );
+  });
+
+  group('a transport that throws something unexpected', () {
+    const name = '_443._tcp.www.example.test.';
+    late _ThrowingOnce transport;
+    late DnssecValidator validator;
+
+    void failWith(Object error) {
+      h.dns.on(
+        name,
+        RRType.tlsa,
+        FakeResponse(answers: h.example.signed_([tlsa(name)])),
+      );
+      transport = _ThrowingOnce(h.dns, error);
+      validator = DnssecValidator(
+        transport,
+        trustAnchors: [h.root.dsValue],
+        clock: () => testNow,
+      );
+    }
+
+    test(
+      'an exception is a network error, and the next lookup works',
+      () async {
+        failWith(const OSError('reset', 54));
+        final failed = await validator.resolve(n(name), RRType.tlsa);
+        expect(failed.status, SecurityStatus.indeterminate);
+        expect(failed.error, ValidationError.networkError);
+        final answer = await validator.resolve(n(name), RRType.tlsa);
+        expect(answer.status, SecurityStatus.secure, reason: answer.reason);
+      },
+    );
+
+    test('an error reaches the caller, but is not cached', () async {
+      failWith(StateError('closed'));
+      await expectLater(
+        validator.resolve(n(name), RRType.tlsa),
+        throwsStateError,
+      );
+      final answer = await validator.resolve(n(name), RRType.tlsa);
+      expect(answer.status, SecurityStatus.secure, reason: answer.reason);
+    });
+  });
+}
+
+/// Throws [error] for the first DNSKEY query and passes the rest through.
+class _ThrowingOnce implements DnsTransport {
+  _ThrowingOnce(this.inner, this.error);
+  final DnsTransport inner;
+  final Object error;
+  bool _thrown = false;
+
+  @override
+  Future<Uint8List> send(Uint8List query) async {
+    if (!_thrown &&
+        DnsMessage.parse(query).questions.single.type == RRType.dnskey) {
+      _thrown = true;
+      throw error;
+    }
+    return inner.send(query);
+  }
 }
 
 class _FailingTransport implements DnsTransport {

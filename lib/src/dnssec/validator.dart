@@ -425,6 +425,10 @@ class DnssecValidator implements DnssecLookup {
           'Malformed response for $name: ${e.message}',
         ),
       );
+    } on Exception catch (e) {
+      // A transport should only throw DnsTransportException, but one that
+      // lets, say, an OSError through has failed all the same.
+      return (null, _why(ValidationError.networkError, '$e'));
     }
   }
 
@@ -642,7 +646,7 @@ class DnssecValidator implements DnssecLookup {
     int type,
     DnsMessage msg,
   ) async {
-    final nx = msg.rcode == Rcode.nxDomain;
+    var nx = msg.rcode == Rcode.nxDomain;
     // The SOA in the authority section names the zone that answered.
     ResourceRecord? soa;
     for (final rr in msg.authority) {
@@ -686,6 +690,9 @@ class DnssecValidator implements DnssecLookup {
 
     final proof = await _denialProof(msg, zone, keys.keys, (nsecs, prover) {
       if (nsecs.isNotEmpty) {
+        // Some servers answer NXDOMAIN for an empty non-terminal, and a
+        // resolver can change the rcode. The signed records decide.
+        if (nx && nsecShowsEmptyNonTerminal(name, nsecs)) nx = false;
         return nx
             ? nsecProveNxDomain(name, nsecs, zone)
             : nsecProveNoData(name, type, nsecs, zone);
@@ -735,15 +742,17 @@ class DnssecValidator implements DnssecLookup {
         continue;
       }
       final rrset = _rrset(msg.authority, rr.name, rr.type);
-      if (_verifyRRset(
-            rrset,
-            _sigs(msg.authority, rr.name, rr.type),
-            zone,
-            keys,
-          ) ==
-          null) {
-        continue;
-      }
+      final sig = _verifyRRset(
+        rrset,
+        _sigs(msg.authority, rr.name, rr.type),
+        zone,
+        keys,
+      );
+      if (sig == null) continue;
+      // A signature with fewer labels than the owner was made for a
+      // wildcard. NSEC and NSEC3 records are never expanded from one: this
+      // is a wildcard's own record moved to another name.
+      if (sig.labels != rr.name.rrsigLabelCount) continue;
       try {
         if (rr.type == RRType.nsec) {
           nsecs.add(Nsec.fromRecord(rr));
@@ -849,14 +858,22 @@ class DnssecValidator implements DnssecLookup {
       // A dropped fetch still completes for whoever awaits it.
       _keyCache.remove(_keyCache.keys.first);
     }
-    future.then((keys) {
-      // Keep secure and insecure results for their TTL; retry anything else.
-      if (keys.ttl == null) {
-        if (identical(_keyCache[zone], entry)) _keyCache.remove(zone);
-      } else {
-        entry.expires = _now + keys.ttl!;
-      }
-    });
+    void drop() {
+      if (identical(_keyCache[zone], entry)) _keyCache.remove(zone);
+    }
+
+    future.then(
+      (keys) {
+        // Keep secure and insecure results for their TTL; retry anything else.
+        if (keys.ttl == null) {
+          drop();
+        } else {
+          entry.expires = _now + keys.ttl!;
+        }
+      },
+      // Whoever awaits the keys gets the error; later lookups start over.
+      onError: (Object _) => drop(),
+    );
     return future;
   }
 
