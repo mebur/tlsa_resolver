@@ -29,9 +29,9 @@ class DirectDnsTransport implements DnsTransport {
   }
 
   Future<Uint8List> _udp(Uint8List query) async {
-    final RawDatagramSocket socket;
+    RawDatagramSocket? bound;
     try {
-      socket = await RawDatagramSocket.bind(
+      final socket = bound = await RawDatagramSocket.bind(
         server.type == InternetAddressType.IPv6
             ? InternetAddress.anyIPv6
             : InternetAddress.anyIPv4,
@@ -42,19 +42,11 @@ class DirectDnsTransport implements DnsTransport {
         // replies go to that socket instead.
         reuseAddress: false,
       );
-    } on SocketException catch (e) {
-      throw DnsTransportException(e.message);
-    }
-    try {
       final completer = Completer<Uint8List>();
       socket.listen(
         onError: (Object e) {
           // Without this handler a socket error would be uncaught.
-          if (!completer.isCompleted) {
-            completer.completeError(
-              DnsTransportException('UDP socket error: $e'),
-            );
-          }
+          if (!completer.isCompleted) completer.completeError(e);
         },
         (event) {
           if (event != RawSocketEvent.read) return;
@@ -78,10 +70,10 @@ class DirectDnsTransport implements DnsTransport {
       return await completer.future.timeout(timeout);
     } on TimeoutException {
       throw DnsTransportException('No UDP answer from ${server.address}');
-    } on SocketException catch (e) {
-      throw DnsTransportException(e.message);
+    } on Exception catch (e) {
+      throw DnsTransportException('UDP socket error: $e');
     } finally {
-      socket.close();
+      bound?.close();
     }
   }
 

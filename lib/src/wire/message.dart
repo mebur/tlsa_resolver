@@ -132,7 +132,6 @@ class DnsMessage {
 
   bool get isResponse => flags & 0x8000 != 0;
   bool get truncated => flags & 0x0200 != 0;
-  bool get authenticatedData => flags & 0x0020 != 0;
 
   /// Builds a recursive query with an EDNS0 OPT record that sets the DO bit,
   /// so the resolver includes RRSIG, NSEC and NSEC3 records, and the CD bit,
@@ -282,11 +281,6 @@ class _Reader {
     if (pos + n > bytes.length) {
       throw const FormatException('Message truncated');
     }
-  }
-
-  int u8() {
-    _need(1);
-    return bytes[pos++];
   }
 
   int u16() {

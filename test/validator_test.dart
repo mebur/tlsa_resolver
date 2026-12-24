@@ -134,6 +134,37 @@ void main() {
       expect(result.reason, contains('matches its DS'));
     });
 
+    test('zone keys that are not signed, or wrongly, are bogus', () async {
+      const name = '_443._tcp.www.example.test.';
+      final key = h.example.dnskey;
+      for (final (sigs, error) in [
+        (<ResourceRecord>[], ValidationError.rrsigsMissing),
+        // Made for another set, without the second key.
+        (
+          [
+            h.example.sign([key]),
+          ],
+          ValidationError.bogus,
+        ),
+      ]) {
+        h.dns
+          ..on(
+            name,
+            RRType.tlsa,
+            FakeResponse(answers: h.example.signed_([tlsa(name)])),
+          )
+          ..on(
+            'example.test.',
+            RRType.dnskey,
+            FakeResponse(answers: [key, Zone('example.test.').dnskey, ...sigs]),
+          );
+        final result = await h.resolver().lookupName(n(name));
+        expect(result.status, SecurityStatus.bogus);
+        expect(result.answer.error, error);
+        expect(result.reason, contains('not signed by a key its DS vouches'));
+      }
+    });
+
     test('wrong trust anchor makes everything bogus', () async {
       const name = '_443._tcp.www.example.test.';
       h.dns.on(
@@ -317,6 +348,46 @@ void main() {
         (await h.resolver().lookupName(n(name))).reason,
         contains('No valid proof'),
       );
+    });
+
+    test('a denial whose SOA signature does not verify is bogus', () async {
+      const name = '_443._tcp.www.example.test.';
+      h.dns.on(
+        name,
+        RRType.tlsa,
+        FakeResponse(
+          authority: [
+            h.example.soa,
+            // Signed by another key that claims the same zone.
+            Zone('example.test.').sign([h.example.soa]),
+            ...h.example.signed_([
+              h.example.nsec(name, 'zzz.example.test.', {RRType.a}),
+            ]),
+          ],
+        ),
+      );
+      final result = await h.resolver().lookupName(n(name));
+      expect(result.status, SecurityStatus.bogus);
+      expect(result.reason, contains('Invalid SOA signature'));
+    });
+
+    test('a signed denial from a zone with broken keys is bogus', () async {
+      const name = '_443._tcp.www.broken.test.';
+      h.dns.on(
+        name,
+        RRType.tlsa,
+        FakeResponse(
+          authority: [
+            ...h.broken.signed_([h.broken.soa]),
+            ...h.broken.signed_([
+              h.broken.nsec(name, 'zzz.broken.test.', {RRType.a}),
+            ]),
+          ],
+        ),
+      );
+      final result = await h.resolver().lookupName(n(name));
+      expect(result.status, SecurityStatus.bogus);
+      expect(result.answer.error, ValidationError.dnskeyMissing);
     });
 
     test('unsigned NSEC records do not count', () async {
@@ -1265,6 +1336,21 @@ void main() {
       return TlsaResolver(validator: validator).lookupName(n(name));
     }
 
+    test('a SHA-384 DS digest validates', () async {
+      final result = await lookupWithDs([
+        h.example.dsWith(digestType: 4),
+      ], Sha1Policy.reject);
+      expect(result.status, SecurityStatus.secure, reason: result.reason);
+    });
+
+    test('a malformed DS next to a good one is ignored', () async {
+      final result = await lookupWithDs([
+        rr(n('example.test.'), RRType.ds, [1, 2]),
+        h.example.ds,
+      ], Sha1Policy.accept);
+      expect(result.status, SecurityStatus.secure, reason: result.reason);
+    });
+
     test('a SHA-1 DS digest validates when accepted', () async {
       final result = await lookupWithDs([
         h.example.dsWith(digestType: 1),
@@ -1397,6 +1483,35 @@ void main() {
         expect(watch.elapsed, lessThan(const Duration(seconds: 1)));
       },
     );
+  });
+
+  test('a lookup ends on time even if a query overruns its deadline', () async {
+    const timeout = Duration(milliseconds: 100);
+    final transport = _SlowTransport(h.dns, const Duration(milliseconds: 300));
+    final validator = DnssecValidator(
+      transport,
+      trustAnchors: [h.root.dsValue],
+      clock: () => testNow,
+      timeout: timeout,
+    );
+    // Queries get what is left of the lookup's time, always less than all of
+    // it. Holding those timers back leaves only the lookup's own.
+    final answer = await runZoned(
+      () => validator.resolve(n('www.example.test.'), RRType.tlsa),
+      zoneSpecification: ZoneSpecification(
+        createTimer: (self, parent, zone, duration, f) => parent.createTimer(
+          zone,
+          duration < timeout ? const Duration(seconds: 2) : duration,
+          f,
+        ),
+      ),
+    );
+    expect(answer.status, SecurityStatus.indeterminate);
+    expect(answer.error, ValidationError.limitExceeded);
+    expect(answer.reason, contains('took longer than 100 ms'));
+    // The answer to the first query still comes, but no more are sent.
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(h.dns.queries, hasLength(1));
   });
 
   group('KeyTrap limits', () {
@@ -1624,6 +1739,21 @@ void main() {
       });
     }
 
+    test('a response that is no DNS message is refused', () async {
+      final validator = DnssecValidator(
+        _Fixed(Uint8List(3)),
+        trustAnchors: [h.root.dsValue],
+        clock: () => testNow,
+      );
+      final answer = await validator.resolve(
+        n('www.example.test.'),
+        RRType.tlsa,
+      );
+      expect(answer.status, SecurityStatus.indeterminate);
+      expect(answer.error, ValidationError.invalidData);
+      expect(answer.reason, contains('Malformed response'));
+    });
+
     test('a truncated response is refused', () async {
       final result = await through((r) => r[2] |= 0x02);
       expect(result.status, SecurityStatus.indeterminate);
@@ -1831,6 +1961,25 @@ void main() {
       const name = '_443._tcp.www.nsec3.test.';
       const apex = {RRType.soa, RRType.ns, RRType.dnskey};
 
+      test('a single record covers every other name', () async {
+        // Its next hash is its own, so the span wraps around the whole zone.
+        final chain = h.nsec3.nsec3Chain({'nsec3.test.': apex});
+        h.dns.on(
+          name,
+          RRType.tlsa,
+          FakeResponse(
+            rcode: Rcode.nxDomain,
+            authority: [
+              ...h.nsec3.signed_([h.nsec3.soa]),
+              ...h.nsec3.signed_(chain),
+            ],
+          ),
+        );
+        final answer = await h.validator().resolve(n(name), RRType.tlsa);
+        expect(answer.status, SecurityStatus.secure, reason: answer.reason);
+        expect(answer.nxDomain, isTrue);
+      });
+
       test('wildcard NODATA', () async {
         final chain = h.nsec3.nsec3Chain({
           'nsec3.test.': apex,
@@ -1890,6 +2039,16 @@ void main() {
           expect(result.reason, contains('Wildcard answer'));
         });
 
+        test('is insecure when the proof takes too many iterations', () async {
+          answer(h.nsec3.nsec3Chain(names, rounds: 151));
+          final result = await h.resolver().lookupName(n(name));
+          expect(result.status, SecurityStatus.insecure, reason: result.reason);
+          expect(
+            result.answer.error,
+            ValidationError.unsupportedNsec3Iterations,
+          );
+        });
+
         test('is insecure when the proof is an opt-out span', () async {
           answer(h.nsec3.nsec3Chain(names, optOut: true));
           final result = await h.resolver().lookupName(n(name));
@@ -1935,6 +2094,99 @@ void main() {
         });
       });
     });
+  });
+
+  group('malformed records', () {
+    const name = '_443._tcp.www.example.test.';
+
+    void answer(List<ResourceRecord> records) =>
+        h.dns.on(name, RRType.tlsa, FakeResponse(answers: records));
+
+    test('an RRSIG next to a good one is ignored', () async {
+      answer([
+        tlsa(name),
+        // The fixed fields and the root as signer, but no signature.
+        rr(n(name), RRType.rrsig, [0, RRType.tlsa, ...List.filled(17, 0)]),
+        h.example.sign([tlsa(name)]),
+      ]);
+      final result = await h.resolver().lookupName(n(name));
+      expect(result.status, SecurityStatus.secure, reason: result.reason);
+    });
+
+    test('a DNSKEY next to a good one is ignored', () async {
+      answer(h.example.signed_([tlsa(name)]));
+      h.dns.on(
+        'example.test.',
+        RRType.dnskey,
+        FakeResponse(
+          answers: h.example.signed_([
+            rr(n('example.test.'), RRType.dnskey, [1]),
+            h.example.dnskey,
+          ]),
+        ),
+      );
+      final result = await h.resolver().lookupName(n(name));
+      expect(result.status, SecurityStatus.secure, reason: result.reason);
+    });
+
+    test('a signed NSEC3 proves nothing', () async {
+      const name = 'nothing.nsec3.test.';
+      h.dns.on(
+        name,
+        RRType.tlsa,
+        FakeResponse(
+          authority: [
+            ...h.nsec3.signed_([h.nsec3.soa]),
+            ...h.nsec3.signed_([
+              rr(n('x.nsec3.test.'), RRType.nsec3, [1]),
+            ]),
+          ],
+        ),
+      );
+      final answer = await h.validator().resolve(n(name), RRType.tlsa);
+      expect(answer.status, SecurityStatus.bogus);
+      expect(answer.error, ValidationError.nsecMissing);
+      expect(answer.isSecure, isFalse);
+    });
+
+    test('a DNAME that would make too long a name proves no CNAME', () async {
+      final label = 'a' * 60;
+      final name = '$label.$label.d.example.test.';
+      final dname = rr(
+        n('d.example.test.'),
+        RRType.dname,
+        n('$label.$label.$label.test.').toWire(),
+      );
+      h.dns.on(
+        name,
+        RRType.tlsa,
+        FakeResponse(
+          answers: [
+            ...h.example.signed_([dname]),
+            rr(n(name), RRType.cname, n('forged.test.').toWire()),
+          ],
+        ),
+      );
+      h.dns.on(
+        name,
+        RRType.soa,
+        FakeResponse(authority: h.example.signed_([h.example.soa])),
+      );
+      final answer = await h.validator().resolve(n(name), RRType.tlsa);
+      expect(answer.status, SecurityStatus.bogus, reason: answer.reason);
+    });
+  });
+
+  test('limits that make no sense are refused', () {
+    for (final create in [
+      () => DnssecValidator(h.dns, maxQueries: 0),
+      () => DnssecValidator(h.dns, maxSignatureChecks: 0),
+      () => DnssecValidator(h.dns, maxCachedZones: 0),
+      () => DnssecValidator(h.dns, timeout: Duration.zero),
+      () => DnssecValidator(h.dns, clockSkew: const Duration(seconds: -1)),
+    ]) {
+      expect(create, throwsArgumentError);
+    }
   });
 
   group('genuine records used for a false denial', () {
@@ -2156,6 +2408,15 @@ class _FailingFor implements DnsTransport {
     }
     return inner.send(query);
   }
+}
+
+/// Gives every query the same answer.
+class _Fixed implements DnsTransport {
+  _Fixed(this.response);
+  final Uint8List response;
+
+  @override
+  Future<Uint8List> send(Uint8List query) async => response;
 }
 
 /// Passes responses through [tamper] on their way back.

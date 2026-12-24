@@ -218,6 +218,67 @@ void main() {
     });
   }
 
+  test('an unreachable server is a transport error', () async {
+    final t = transport();
+    await server.close(force: true);
+    addTearDown(t.close);
+    await expectLater(
+      t.send(query),
+      throwsA(
+        isA<DnsTransportException>().having(
+          (e) => e.message,
+          'message',
+          contains('DoH connection to 127.0.0.1 failed'),
+        ),
+      ),
+    );
+  });
+
+  test(
+    'a server that hangs up without an answer is a transport error',
+    () async {
+      final raw = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(raw.close);
+      raw.listen((socket) => socket.listen((_) => socket.destroy()));
+      final t = DohTransport(Uri.http('127.0.0.1:${raw.port}', '/dns-query'));
+      addTearDown(t.close);
+      await expectLater(
+        t.send(query),
+        throwsA(
+          isA<DnsTransportException>().having(
+            (e) => e.message,
+            'message',
+            contains('DoH request to 127.0.0.1 failed'),
+          ),
+        ),
+      );
+    },
+  );
+
+  test('a failed TLS handshake is a transport error', () async {
+    // The server speaks plain HTTP.
+    final t = DohTransport(Uri.https('127.0.0.1:${server.port}', '/dns-query'));
+    addTearDown(t.close);
+    await expectLater(
+      t.send(query),
+      throwsA(
+        isA<DnsTransportException>().having(
+          (e) => e.message,
+          'message',
+          contains('TLS handshake with 127.0.0.1 failed'),
+        ),
+      ),
+    );
+  });
+
+  test('the named servers are asked over HTTPS', () {
+    expect(
+      '${DohTransport.cloudflare().endpoint}',
+      'https://cloudflare-dns.com/dns-query',
+    );
+    expect('${DohTransport.google().endpoint}', 'https://dns.google/dns-query');
+  });
+
   test('works from a background validator', () async {
     handler = (r) => answer(r);
     final resolver = TlsaResolver.inBackground(transport: transport());
